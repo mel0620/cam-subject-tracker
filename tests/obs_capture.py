@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import threading
 import time
 import winreg
@@ -120,6 +121,14 @@ def test(args, stack):
     lock = threading.Condition()
     counts = {"live": 0, "standby": 0, "other": 0}
     markers = set()
+    tracking_fixture = args.tracking_fixture
+    if tracking_fixture:
+        # The test helper renders a public test image against a flat gray backdrop.
+        # A 16:9 frame shifts into this region only as the crop follows the subject.
+        temp = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        controls = temp / "tracking.json"
+        controls.write_text('{"enabled":true,"revision":1,"selection":1,"zoom":1.65}', encoding="ascii")
+        crop_samples = set()
     @Callback
     def receive(_, sample):
         frame = sample.contents
@@ -129,10 +138,13 @@ def test(args, stack):
         if all(abs(a-b) <= 4 for a,b in zip(pixel, (0x2a, 0x25, 0x17))) and (
                 not device or c.string_at(frame.planes[0] + 540 * frame.strides[0] + 910 * 4, 3) == bytes((158,169,121))):
             kind = "standby"
-        elif device or all(abs(a-b) <= 4 for a,b in zip(pixel, (0xdd, 0xdd, 0xdd))):
+        elif device or tracking_fixture or all(abs(a-b) <= 4 for a,b in zip(pixel, (0xdd, 0xdd, 0xdd))):
             kind = "live"
         with lock:
-            if kind == "live" and not device:
+            if kind == "live" and tracking_fixture:
+                row = frame.planes[0] + 430 * frame.strides[0]
+                crop_samples.add(c.string_at(row + 1050 * 4, 24))
+            if kind == "live" and not device and not tracking_fixture:
                 strip = c.string_at(frame.planes[0] + 1040 * frame.strides[0], 1920 * 4)
                 markers.add(strip.find(bytes((0xe6, 0xef, 0xdf))))
             counts[kind] += 1
@@ -148,23 +160,27 @@ def test(args, stack):
                 raise RuntimeError(f"Missing OBS {kind} frames: {counts}")
 
     def launch():
-        command = ([binary / "camera_input.exe", "--capture", device, channel, "auto", str(os.getpid())]
-                   if device else [binary / "test_frame_producer.exe", channel])
-        process = subprocess.Popen(command, stdout=subprocess.DEVNULL,
+        if tracking_fixture:
+            command = [binary / "camera_input.exe", "--track-image", tracking_fixture, controls, "", channel]
+        elif device:
+            command = [binary / "camera_input.exe", "--capture", device, channel, "auto", str(os.getpid())]
+        else:
+            command = [binary / "test_frame_producer.exe", channel]
+        process = subprocess.Popen(command, stdout=subprocess.PIPE if tracking_fixture else subprocess.DEVNULL,
                                    creationflags=subprocess.CREATE_NO_WINDOW)
         def stop():
             if process.poll() is None:
                 process.kill()
             process.wait(timeout=5)
         stack.callback(stop)
-        return stop
+        return stop, process
 
     expect("standby")
-    stop = launch()
+    stop, process = launch()
     expect("live")
     stop()
     expect("standby")
-    launch()
+    _, process = launch()
     expect("live")
     started = time.monotonic()
     initial = counts.copy()
@@ -172,8 +188,14 @@ def test(args, stack):
         expect("live", 15)
     elapsed = time.monotonic() - started
     rate = (counts["live"] - initial["live"]) / elapsed
-    if rate < 25 or counts["standby"] != initial["standby"] or counts["other"] != initial["other"] or (not device and len(markers - {-1}) < 3):
+    if rate < 25 or counts["standby"] != initial["standby"] or counts["other"] != initial["other"] or (not device and not tracking_fixture and len(markers - {-1}) < 3):
         raise RuntimeError(f"Unstable output or stationary pattern: {counts}, {rate:.1f} fps")
+    if tracking_fixture:
+        report = json.loads(process.stdout.readline())
+        if report["zoom"] <= 1.35 or report["cropCenterX"] < 0.57 or len(crop_samples) < 3:
+            raise RuntimeError(f"Expected an off-center crop and changing output pixels: {report}")
+        print(json.dumps({"tracking": report["trackingStatus"], "zoom": report["zoom"],
+                          "cropCenterX": report["cropCenterX"], "uniquePixelSamples": len(crop_samples)}), flush=True)
     print(json.dumps({"obs": version, "source": CAMERA, "liveSeconds": round(elapsed, 2),
                       "observedFps": round(rate, 2), "markerPositions": len(markers - {-1}), **counts}), flush=True)
 
@@ -184,6 +206,8 @@ if __name__ == "__main__":
     parser.add_argument("--bin", type=Path, default=Path("out/build/bin"))
     parser.add_argument("--seconds", type=int, default=5)
     parser.add_argument("--physical-name", help="Open exactly this physical camera and check composited frames without saving images")
+    parser.add_argument("--tracking-fixture", type=lambda s: Path(s).resolve(),
+                        help="Test detection and the OBS feed with the off-center synthetic validation image")
     parser.add_argument("--temporary-registration", action="store_true")
     with ExitStack() as resources:
         test(parser.parse_args(), resources)

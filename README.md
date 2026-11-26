@@ -9,7 +9,9 @@ A native Windows x64 virtual camera for OBS. Select a physical camera in the Qt 
 3. In OBS, choose **Sources → + → Video Capture Device**. Select **Cam Subject Tracker Camera** and leave the resolution set to **Device Default**.
 4. With **Auto reconnect** enabled, unplug and reattach the selected camera. OBS should show standby and then live video on the same source. Use **Reconnect** to force a fresh session. **Stop** cancels retries. Audio uses a separate OBS source.
 
-The deployment target is Windows 11 x64. The OsmoPocket4 has passed physical capture and OBS passthrough tests. Windows 10, the church Sony HDMI chain, and hardware-specific HDMI signal-loss behavior remain unverified. This version supplies a wide shot. AI subject selection and digital framing are pending.
+With **Auto track** enabled, the app follows a single detected person. If several people are visible, click the person’s box to lock onto them. Choose **Auto select** to release the lock or turn off **Auto track** for a full wide shot. Preview boxes stay in the app. OBS receives the framed video at 1920 × 1080.
+
+The deployment target is Windows 11 x64. Windows 10, the church Sony HDMI chain, and hardware-specific HDMI signal-loss behavior remain unverified.
 
 ## Build and package
 

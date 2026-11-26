@@ -25,3 +25,4 @@ if (!(Test-Path '.build-tools/Qt/6.5.3/msvc2019_64/bin/windeployqt.exe')) {
 if (!(Test-Path '.build-tools/wix/wix.exe')) {
     Run { dotnet tool install wix --version 5.0.2 --tool-path .build-tools/wix }
 }
+& "$PSScriptRoot/tracking-dependencies.ps1"

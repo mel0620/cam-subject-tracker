@@ -1,4 +1,5 @@
 #include "frames.hpp"
+#include "CameraTracking.hpp"
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -62,6 +63,38 @@ QString hardwareKey(const QString& link) {
     return {};
 }
 void run(const QStringList& args) {
+    if (args.value(1)=="--track-image") {
+        const QImage image(args.value(2));
+        if (image.isNull()) throw std::runtime_error("Cannot load tracking test image");
+        cst::CameraTracking tracking(args.value(3));
+        const auto limit=cst::TrackingClock::now()+std::chrono::seconds(5);
+        const auto channel=args.value(5);
+        std::unique_ptr<cst::Publisher> publisher;
+        if (!channel.isEmpty()) publisher=std::make_unique<cst::Publisher>(channel.toStdWString());
+        cst::Frame frame(cst::Pixels);
+        QImage output(reinterpret_cast<uchar*>(frame.data()),cst::Width,cst::Height,QImage::Format_RGB32);
+        QJsonObject report;
+        bool confirmed=false;
+        for (;;) {
+            auto crop=tracking.process(image);
+            report=tracking.report(crop,image.size(),QSize(cst::Width,cst::Height));
+            report["cropCenterX"]=crop.center().x()/image.width();
+            if (!report["trackingError"].toString().isEmpty()) break;
+            cst::renderCameraFrame(image,crop,output);
+            if (publisher) publisher->publish(frame);
+            if (!confirmed && report["zoom"].toDouble()>1.35) {
+                if (!args.value(4).isEmpty() && !output.mirrored(false,true).save(args[4]))
+                    throw std::runtime_error("Cannot save test output");
+                send(report);
+                confirmed=true;
+                if (!publisher) return;
+            }
+            if (!confirmed && cst::TrackingClock::now()>=limit) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(33));
+        }
+        send(report);
+        throw std::runtime_error("Tracking test did not acquire a person and zoom");
+    }
     auto filter = attributes();
     check(filter->SetGUID(MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE,MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID),"Select video devices");
     IMFActivate** items{}; UINT32 count{};
@@ -130,6 +163,7 @@ void run(const QStringList& args) {
     cst::Publisher output(args[3].toStdWString());
     cst::Frame frame(cst::Pixels);
     QImage top(w,h,QImage::Format_RGB32);
+    cst::CameraTracking tracking(args.value(7));
     unsigned frames{};
     for (;;) {
         DWORD flags{}; LONGLONG timestamp{}; ComPtr<IMFSample> sample;
@@ -154,17 +188,19 @@ void run(const QStringList& args) {
         }
         for (UINT32 y=0;y<h;++y) std::memcpy(top.scanLine(y),raw+static_cast<ptrdiff_t>(y)*pitch,w*4);
         if (twoD) plane->Unlock2D(); else buffer->Unlock();
-        if (w==cst::Width && h==cst::Height) {
+        const auto crop=tracking.process(top);
+        if (w==cst::Width && h==cst::Height && crop.size()==QSizeF(top.size())) {
             for (UINT32 y=0;y<h;++y) std::memcpy(frame.data()+(h-1-y)*w,top.constScanLine(y),w*4);
         } else {
             QImage dib(reinterpret_cast<uchar*>(frame.data()),cst::Width,cst::Height,QImage::Format_RGB32);
-            dib.fill(Qt::black);
-            QSize size=top.size().scaled(dib.size(),Qt::KeepAspectRatio);
-            QPainter p(&dib); p.translate(0,cst::Height); p.scale(1,-1);
-            p.drawImage(QRect((dib.width()-size.width())/2,(dib.height()-size.height())/2,size.width(),size.height()),top);
+            cst::renderCameraFrame(top,crop,dib);
         }
-        if (++frames>=3 && output.publish(frame) && (frames==3 || frames%10==0))
-            send({{"frames",int(frames)},{"timestamp",double(timestamp)}});
+        if (++frames>=3 && output.publish(frame) && (frames==3 || frames%5==0)) {
+            auto report=tracking.report(crop,top.size(),QSize(cst::Width,cst::Height));
+            report["frames"]=int(frames);
+            report["timestamp"]=double(timestamp);
+            send(report);
+        }
         if (args.value(6).toUInt() && frames>=args[6].toUInt()) return;
     }
 }

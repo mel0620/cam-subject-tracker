@@ -4,6 +4,7 @@
 #include <QTimer>
 #include <QElapsedTimer>
 #include <QProcess>
+#include <QTemporaryDir>
 #include <windows.h>
 #include <cfgmgr32.h>
 #include <powrprof.h>
@@ -17,6 +18,11 @@ class CameraInput final : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(bool active READ active NOTIFY changed)
     Q_PROPERTY(bool automatic READ automatic WRITE setAutomatic NOTIFY changed)
+    Q_PROPERTY(bool tracking READ tracking WRITE setTracking NOTIFY trackingChanged)
+    Q_PROPERTY(double maxZoom READ maxZoom WRITE setMaxZoom NOTIFY trackingChanged)
+    Q_PROPERTY(double appliedZoom READ appliedZoom NOTIFY trackingChanged)
+    Q_PROPERTY(QString trackingStatus READ trackingStatus NOTIFY trackingChanged)
+    Q_PROPERTY(QVariantList boxes READ boxes NOTIFY trackingChanged)
 public:
     enum class Startup { Normal, Disabled, Temporary };
     explicit CameraInput(Startup startup,QObject* parent=nullptr);
@@ -28,7 +34,16 @@ public:
     QString status() const { return status_; }
     bool active() const { return active_; }
     bool automatic() const { return auto_; }
+    bool tracking() const { return tracking_; }
+    double maxZoom() const { return maxZoom_; }
+    double appliedZoom() const { return appliedZoom_; }
+    QString trackingStatus() const { return trackingStatus_; }
+    QVariantList boxes() const { return boxes_; }
     void setAutomatic(bool enabled);
+    void setTracking(bool enabled);
+    void setMaxZoom(double zoom);
+    Q_INVOKABLE void lockPerson(double x, double y);
+    Q_INVOKABLE void resetSubject();
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void selectCamera(const QString& link);
     Q_INVOKABLE void selectMode(const QString& mode);
@@ -36,6 +51,7 @@ public:
     Q_INVOKABLE void stop();
 signals:
     void changed();
+    void trackingChanged();
 private:
     static DWORD CALLBACK notification(HCMNOTIFICATION,void*,CM_NOTIFY_ACTION,PCM_NOTIFY_EVENT_DATA,DWORD);
     static ULONG CALLBACK powerNotification(void*,ULONG,void*);
@@ -43,6 +59,8 @@ private:
     void closeWorker();
     void schedule();
     void save();
+    void writeControls();
+    void clearTracking();
     QString settingsPath() const;
     QString exe_,link_,hardwareKey_,mode_="auto",status_="Select an input camera",lastError_;
     QVariantList devices_,modes_;
@@ -54,4 +72,10 @@ private:
     HPOWERNOTIFY power_{};
     bool active_{},auto_=true,testing_{},live_{};
     int attempts_{};
+    QTemporaryDir controls_;
+    bool tracking_{true};
+    double maxZoom_{1.65}, appliedZoom_{1}, lockX_{-1}, lockY_{-1};
+    int revision_{}, selection_{};
+    QString trackingStatus_;
+    QVariantList boxes_;
 };

@@ -16,7 +16,11 @@ Windows 11 validation on 2026-11-26 covers the 0.1.0 virtual-camera foundation a
 | Physical camera | OsmoPocket4 via Media Foundation, 1920 × 1080 at 30 fps. The capture helper published 90 samples in the direct test. A separate OBS capture session measured 30.0 fps for 10 seconds with producer loss and restart. No physical camera footage was saved. |
 | Capture worker recovery | Force-terminating the app's active Pocket 4 worker triggered automatic reopening. The original IPC reader received frames from the same device in a new producer epoch. |
 | Physical USB cycle | A three-minute test window ended with the Pocket 4 still live. No disconnect was observed. Repeat with the physical device and `camera_recovery_probe --usb-cycle OsmoPocket4`. |
-| Remaining hardware tests | Sony HDMI power loss, no-signal behavior, sleep/resume, the church PC and four-hour production soak remain pending. AI tracking and digital framing are subsequent milestones. |
+| Remaining hardware tests | Sony HDMI power loss, no-signal behavior, sleep/resume, live person tracking at the church and four-hour production soak remain pending. |
+
+## Tracking build 0.3.0
+
+All 10 native tests passed, including smoothing, crop bounds, wide-view fallback, and manual lock when another person remains in frame. The detector and crop renderer ran on a 1280 × 720 validation image with an off-center person. The isolated OBS 33.0.1 source received the reframed pixels at 30.0 fps while the crop reached 1.35× and moved right. The validation image used the public-domain NASA astronaut photograph distributed by scikit-image. [Image attribution](https://scikit-image.org/docs/0.20.x/api/skimage.data.html#skimage.data.astronaut)
 
 The smoke and soak harnesses use OBS itself or its installed capture module. They use scoped per-user test registration when exercising a development build. Machine-wide deployment is exercised separately through the MSI lifecycle test. The repository includes a Windows CI job; its remote run status must be checked after pushing to a GitHub repository.
 

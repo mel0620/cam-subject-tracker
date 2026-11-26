@@ -1,0 +1,164 @@
+#include "Tracking.hpp"
+#include <onnxruntime_cxx_api.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+
+namespace cst {
+namespace {
+constexpr int Side = 416;
+constexpr int Plane = Side * Side;
+double area(QRectF r) { return r.width() * r.height(); }
+
+class NanoDet {
+public:
+    explicit NanoDet(const QString& path)
+        : session(env, path.toStdWString().c_str(), options()) {
+        Ort::AllocatorWithDefaultOptions allocator;
+        inputName = session.GetInputNameAllocated(0, allocator).get();
+        for (size_t i = 0; i < session.GetOutputCount(); ++i)
+            outputNames.emplace_back(session.GetOutputNameAllocated(i, allocator).get());
+    }
+    std::vector<Detection> detect(const QImage& image) {
+        const QRect content(QPoint((Side-image.width())/2,(Side-image.height())/2), image.size());
+        std::fill(tensor.begin(), tensor.end(), 0.f);
+        for (int y = 0; y < image.height(); ++y) {
+            const auto* row = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+            for (int x = 0; x < image.width(); ++x) {
+                const int i = (y+content.y())*Side+x+content.x();
+                tensor[i] = (qBlue(row[x])-103.53f)/57.375f;
+                tensor[i+Plane] = (qGreen(row[x])-116.28f)/57.12f;
+                tensor[i+2*Plane] = (qRed(row[x])-123.675f)/58.395f;
+            }
+        }
+        const std::array<int64_t,4> shape{1,3,Side,Side};
+        auto mem = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
+        auto input = Ort::Value::CreateTensor<float>(mem, tensor.data(), tensor.size(), shape.data(), shape.size());
+        const char* name = inputName.c_str();
+        std::vector<const char*> names;
+        for (const auto& out : outputNames) names.push_back(out.c_str());
+        auto outputs = session.Run(Ort::RunOptions{nullptr}, &name, &input, 1, names.data(), names.size());
+        std::vector<Detection> candidates;
+        struct Level { const float* scores{}; const float* offsets{}; int count{}, stride{}, columns{}; };
+        std::array<Level,4> levels{};
+        for (const auto& output : outputs) {
+            const auto dimensions = output.GetTensorTypeAndShapeInfo().GetShape();
+            if (dimensions.size() < 2) continue;
+            const int columns = int(std::sqrt(double(dimensions[dimensions.size()-2])));
+            const auto channels = dimensions.back();
+            if (columns <= 0 || columns*columns != dimensions[dimensions.size()-2]) continue;
+            for (int i = 0; i < 4; ++i) {
+                const int stride = 8 << i;
+                if (columns != Side/stride && columns != (Side+stride-1)/stride) continue;
+                auto& level = levels[i];
+                level.count = columns*columns;
+                level.stride = stride;
+                level.columns = columns;
+                if (channels == 80) level.scores = output.GetTensorData<float>();
+                if (channels == 32) level.offsets = output.GetTensorData<float>();
+            }
+        }
+        bool decoded = false;
+        for (const auto& level : levels) {
+            if (!level.scores || !level.offsets) continue;
+            decoded = true;
+            for (int i = 0; i < level.count; ++i) {
+                const auto* scores = level.scores+i*80;
+                const float score = scores[0];
+                if (score < 0.44f || score < *std::max_element(scores+1,scores+80)) continue;
+                const auto* distances = level.offsets+i*32;
+                const double x = (i % level.columns)*level.stride + (level.stride-1)*0.5;
+                const double y = (i / level.columns)*level.stride + (level.stride-1)*0.5;
+                const auto rectangle = QRectF(QPointF(x-offset(distances)*level.stride,y-offset(distances+8)*level.stride),
+                    QPointF(x+offset(distances+16)*level.stride,y+offset(distances+24)*level.stride)).intersected(QRectF(content));
+                QRectF normalized((rectangle.x()-content.x())/content.width(), (rectangle.y()-content.y())/content.height(),
+                    rectangle.width()/content.width(),rectangle.height()/content.height());
+                if (normalized.width()>0.025 && normalized.height()>0.07) candidates.push_back({normalized,score});
+            }
+        }
+        if (!decoded) throw std::runtime_error("Unexpected NanoDet output layout");
+        std::sort(candidates.begin(), candidates.end(), [](const auto& a,const auto& b) { return a.confidence>b.confidence; });
+        std::vector<Detection> people;
+        for (const auto& detection : candidates) {
+            const bool duplicate = std::any_of(people.begin(), people.end(), [&](const auto& person) {
+                const auto intersection = area(detection.box.intersected(person.box));
+                const auto smaller = std::min(area(detection.box),area(person.box));
+                return intersection/(area(detection.box)+area(person.box)-intersection)>0.42 ||
+                       intersection/smaller>0.70;
+            });
+            if (!duplicate) people.push_back(detection);
+            if (people.size()==8) break;
+        }
+        return people;
+    }
+private:
+    static Ort::SessionOptions options() {
+        Ort::SessionOptions value;
+        value.SetIntraOpNumThreads(2);
+        value.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
+        return value;
+    }
+    static double offset(const float* values) {
+        const float maximum = *std::max_element(values,values+8);
+        double sum = 0, weighted = 0;
+        for (int i=0; i<8; ++i) {
+            const double weight = std::exp(values[i]-maximum);
+            sum += weight;
+            weighted += weight*i;
+        }
+        return weighted/sum;
+    }
+    Ort::Env env{ORT_LOGGING_LEVEL_ERROR,"Cam Subject Tracker"};
+    Ort::Session session;
+    std::string inputName;
+    std::vector<std::string> outputNames;
+    std::vector<float> tensor = std::vector<float>(3*Plane);
+};
+}
+
+struct PersonDetector::Worker {
+    std::mutex mutex;
+    std::condition_variable_any ready;
+    QImage next;
+    std::optional<TrackingResult> result;
+    std::jthread thread;
+
+    explicit Worker(const QString& modelPath) : thread([this,modelPath](std::stop_token stop) {
+        try {
+            NanoDet model(modelPath);
+            while (!stop.stop_requested()) {
+                QImage image;
+                {
+                    std::unique_lock lock(mutex);
+                    if (!ready.wait(lock,stop,[this] { return !next.isNull(); })) break;
+                    image = std::exchange(next,QImage{});
+                }
+                auto time = TrackingClock::now();
+                auto people = model.detect(image);
+                std::lock_guard lock(mutex);
+                result = TrackingResult{time,std::move(people),{}};
+            }
+        } catch (const std::exception& e) {
+            std::lock_guard lock(mutex);
+            result = TrackingResult{TrackingClock::now(),{},QString::fromUtf8(e.what())};
+        }
+    }) {}
+};
+PersonDetector::PersonDetector(const QString& modelPath) : worker(std::make_unique<Worker>(modelPath)) {}
+PersonDetector::~PersonDetector() = default;
+void PersonDetector::submit(const QImage& source) {
+    auto image = source.scaled(Side,Side,Qt::KeepAspectRatio,Qt::FastTransformation).convertToFormat(QImage::Format_RGB32);
+    {
+        std::lock_guard lock(worker->mutex);
+        worker->next = std::move(image);
+    }
+    worker->ready.notify_one();
+}
+std::optional<TrackingResult> PersonDetector::take() {
+    std::lock_guard lock(worker->mutex);
+    return std::exchange(worker->result,std::nullopt);
+}
+}

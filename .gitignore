@@ -9,3 +9,4 @@
 *.pem
 .env
 *.onnx
+__pycache__/

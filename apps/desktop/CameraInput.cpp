@@ -51,6 +51,8 @@ CameraInput::CameraInput(Startup startup,QObject* parent) : QObject(parent),test
         if (o["schema"].toInt()==1) {
             link_=o["link"].toString(); hardwareKey_=o["hardwareKey"].toString(); mode_=o["mode"].toString("auto");
             active_=o["active"].toBool() && !link_.isEmpty(); auto_=o["reconnect"].toBool(true);
+            tracking_=o["tracking"].toBool(true);
+            maxZoom_=std::clamp(o["maxZoom"].toDouble(1.65),1.0,2.0);
         }
     }
     CM_NOTIFY_FILTER filter{}; filter.cbSize=sizeof(filter); filter.FilterType=CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE;
@@ -91,7 +93,8 @@ void CameraInput::save() {
     if (testing_) return;
     QSaveFile f(settingsPath());
     if (f.open(QIODevice::WriteOnly)) {
-        f.write(QJsonDocument(QJsonObject{{"schema",1},{"link",link_},{"hardwareKey",hardwareKey_},{"mode",mode_},{"active",active_},{"reconnect",auto_}}).toJson());
+        f.write(QJsonDocument(QJsonObject{{"schema",1},{"link",link_},{"hardwareKey",hardwareKey_},{"mode",mode_},
+            {"active",active_},{"reconnect",auto_},{"tracking",tracking_},{"maxZoom",maxZoom_}}).toJson());
         f.commit();
     }
 }
@@ -101,9 +104,46 @@ void CameraInput::refresh() {
 void CameraInput::closeWorker() {
     if (!worker_) return;
     auto* old=worker_; worker_=nullptr; live_=false; old->disconnect(this);
+    clearTracking();
     if (old->state()!=QProcess::NotRunning) { old->kill(); }
     if (old->state()==QProcess::NotRunning) old->deleteLater();
     else connect(old,&QProcess::finished,old,&QObject::deleteLater);
+}
+void CameraInput::writeControls() {
+    if (!controls_.isValid()) return;
+    QSaveFile file(controls_.filePath("tracking.json"));
+    if (!file.open(QIODevice::WriteOnly)) return;
+    file.write(QJsonDocument(QJsonObject{{"revision",++revision_},{"selection",selection_},
+        {"enabled",tracking_},{"zoom",maxZoom_},{"x",lockX_},{"y",lockY_}}).toJson(QJsonDocument::Compact));
+    file.commit();
+}
+void CameraInput::clearTracking() {
+    boxes_.clear();
+    appliedZoom_=1;
+    trackingStatus_.clear();
+    lockX_=lockY_=-1;
+    ++selection_;
+    emit trackingChanged();
+}
+void CameraInput::setTracking(bool enabled) {
+    if (tracking_==enabled) return;
+    tracking_=enabled;
+    clearTracking();
+    writeControls();
+    save();
+}
+void CameraInput::setMaxZoom(double zoom) {
+    maxZoom_=std::clamp(zoom,1.0,2.0);
+    writeControls(); save(); emit trackingChanged();
+}
+void CameraInput::lockPerson(double x, double y) {
+    if (!worker_ || !tracking_ || !live_) return;
+    lockX_=x; lockY_=y; ++selection_;
+    writeControls();
+}
+void CameraInput::resetSubject() {
+    lockX_=lockY_=-1; ++selection_;
+    writeControls();
 }
 void CameraInput::selectCamera(const QString& link) {
     if (link.isEmpty()) return;
@@ -126,6 +166,7 @@ void CameraInput::setAutomatic(bool value) {
     save(); emit changed();
 }
 void CameraInput::schedule() {
+    clearTracking();
     ++attempts_;
     status_=lastError_.isEmpty()?"Camera stopped delivering video":lastError_;
     if (active_ && auto_) {
@@ -138,6 +179,7 @@ void CameraInput::schedule() {
 void CameraInput::start() {
     if (!active_ || worker_) return;
     lastError_.clear(); live_=false; status_="Opening preferred camera"; health_.restart();
+    writeControls();
     auto* p=new QProcess(this); worker_=p;
     connect(p,&QProcess::readyReadStandardOutput,this,[this,p] {
         while (p->canReadLine()) {
@@ -147,6 +189,10 @@ void CameraInput::start() {
             if (o.contains("frames")) {
                 health_.restart(); attempts_=0;
                 if (!live_) { live_=true; status_="Camera live"; emit changed(); }
+                boxes_=o["boxes"].toArray().toVariantList();
+                appliedZoom_=o["zoom"].toDouble(1);
+                trackingStatus_=o["trackingStatus"].toString();
+                emit trackingChanged();
             }
         }
     });
@@ -157,6 +203,7 @@ void CameraInput::start() {
         }
     });
     p->start(exe_,{"--capture",link_,qEnvironmentVariable("CST_PROBE_CHANNEL","Program"),mode_,
-                   QString::number(QCoreApplication::applicationPid())});
+                   QString::number(QCoreApplication::applicationPid()),"0",
+                   controls_.isValid()?controls_.filePath("tracking.json"):QString{}});
     emit changed();
 }

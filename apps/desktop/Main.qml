@@ -53,10 +53,25 @@ Window {
         }
         RowLayout {
             Layout.fillWidth: true
+            CheckBox { text: "Auto track"; checked: cameraInput.tracking; onToggled: cameraInput.tracking=checked }
+            Caption { text: cameraInput.active ? cameraInput.trackingStatus : ""; Layout.fillWidth: true; elide: Text.ElideRight }
+            ComboBox {
+                Layout.preferredWidth: 106
+                model: [{label:"Medium", zoom:1.65}, {label:"Close", zoom:2.0}, {label:"Wide", zoom:1.25}]
+                textRole: "label"; valueRole: "zoom"
+                currentIndex: Math.max(0, model.findIndex(p => p.zoom === cameraInput.maxZoom))
+                enabled: cameraInput.tracking
+                onActivated: cameraInput.maxZoom=currentValue
+                Accessible.name: "Framing preset"
+            }
+            Button { text: "Auto select"; enabled: cameraInput.active && cameraInput.tracking; onClicked: cameraInput.resetSubject() }
+        }
+        RowLayout {
+            Layout.fillWidth: true
             Value { text: "Output monitor" }
             Item { Layout.fillWidth: true }
             Rectangle { width: 8; height: 8; radius: 4; color: monitor.live ? "#80d6aa" : "#e1bc75" }
-            Caption { text: monitor.live ? (cameraInput.active ? "Camera feed" : "Test pattern") : "Standby" }
+            Caption { text: monitor.live ? (cameraInput.active ? cameraInput.appliedZoom.toFixed(2) + "×" : "Test pattern") : "Standby" }
         }
         Rectangle {
             color: "#0d1214"; Layout.fillWidth: true; Layout.fillHeight: true
@@ -65,6 +80,22 @@ Window {
                 objectName: "monitor"
                 anchors.centerIn: parent
                 width: Math.min(parent.width, parent.height * 16/9); height: width * 9/16
+                Repeater {
+                    model: monitor.live && cameraInput.active && cameraInput.tracking ? cameraInput.boxes : []
+                    Rectangle {
+                        required property var modelData
+                        x: modelData.x * monitor.width; y: modelData.y * monitor.height
+                        width: modelData.w * monitor.width; height: modelData.h * monitor.height
+                        color: "transparent"
+                        border.width: modelData.current ? 3 : 2
+                        border.color: modelData.current ? "#80d6aa" : "#ecbf73"
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: cameraInput.lockPerson(parent.modelData.sourceX, parent.modelData.sourceY)
+                        }
+                    }
+                }
             }
         }
         RowLayout {
