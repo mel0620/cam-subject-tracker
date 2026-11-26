@@ -8,7 +8,7 @@ function Run([scriptblock]$Action) {
 function Checkout($name, $url, $revision, $subdir) {
     $dir = ".build-tools/$name"
     if (!(Test-Path "$dir/.git")) { Run { git init $dir }; Run { git -C $dir remote add origin $url } }
-    $current = git -C $dir rev-parse --verify HEAD 2>$null
+    $current = git -C $dir rev-parse --verify --quiet HEAD
     if ($current -eq $revision) { return }
     Run { git -C $dir fetch --filter=blob:none --depth 1 origin $revision }
     if ($subdir) { Run { git -C $dir sparse-checkout set $subdir } }

@@ -1,0 +1,35 @@
+#pragma once
+#include "frames.hpp"
+#include <thread>
+#include <QQuickPaintedItem>
+#include <QTimer>
+
+class Monitor : public QQuickPaintedItem {
+    Q_OBJECT
+    Q_PROPERTY(bool live READ live NOTIFY statusChanged)
+    Q_PROPERTY(bool publishing READ publishing NOTIFY statusChanged)
+    Q_PROPERTY(QString message READ message NOTIFY statusChanged)
+    Q_PROPERTY(bool registered READ registered NOTIFY statusChanged)
+public:
+    explicit Monitor(QQuickItem *parent = nullptr);
+    ~Monitor() override;
+    bool live() const { return live_; }
+    bool registered() const { return registered_; }
+    bool publishing() const { return publishing_; }
+    QString message() const { return message_; }
+    Q_INVOKABLE void togglePattern();
+    void paint(QPainter *painter) override;
+signals:
+    void statusChanged();
+private:
+    void refresh();
+    void log(const QString& event, const QString& detail = {}) const;
+    QTimer timer_;
+    std::jthread producer_;
+    std::unique_ptr<cst::Reader> reader_;
+    cst::Frame frame_ = cst::Frame(cst::Pixels);
+    bool live_{}, registered_{}, publishing_{};
+    std::wstring channel_;
+    QString message_;
+    int poll_{};
+};

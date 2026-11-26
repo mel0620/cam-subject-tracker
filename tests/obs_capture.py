@@ -1,0 +1,178 @@
+"""Exercise OBS 33's installed Video Capture Device module in an isolated process.
+
+Python is a test dependency only. Uses the libobs C ABI from obs-studio 33.0.1.
+Existing OBS scenes, settings, recordings, devices and profiles are not opened.
+"""
+import argparse
+from contextlib import ExitStack
+import ctypes as c
+import json
+import os
+from pathlib import Path
+import subprocess
+import threading
+import time
+import winreg
+
+PTR, STR, UINT, INT, BOOL = c.c_void_p, c.c_char_p, c.c_uint32, c.c_int, c.c_bool
+CAMERA = "Cam Subject Tracker Camera"
+CLSID = "{61C3D992-B10C-4BC2-A019-3C74CE38B78A}"
+CATEGORY = "{860BB310-5D01-11D0-BD3B-00A0C911CE86}"
+
+
+def temporary_registration(stack, library):
+    """Add only absent per-user test keys, removing each new key on exit."""
+    root = r"Software\Classes\CLSID"
+    cls = f"{root}\\{CLSID}"
+    instance = f"{root}\\{CATEGORY}\\Instance\\{CLSID}"
+    for path in [cls, instance]:
+        try:
+            with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, path.removeprefix("Software\\Classes\\")):
+                raise RuntimeError("Camera already registered. Use the installed camera test instead.")
+        except FileNotFoundError:
+            pass
+    def set_values(path, values):
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_WRITE) as key:
+            stack.callback(winreg.DeleteKey, winreg.HKEY_CURRENT_USER, path)
+            for name, value in values.items():
+                winreg.SetValueEx(key, name, 0, winreg.REG_SZ, value)
+    set_values(cls, {"": CAMERA})
+    set_values(cls + r"\InprocServer32", {"": str(library), "ThreadingModel": "Both"})
+    set_values(instance, {"CLSID": CLSID, "FriendlyName": CAMERA})
+
+
+class VideoInfo(c.Structure):
+    _fields_ = [("module", STR)] + [(f, UINT) for f in
+        ("fps_num", "fps_den", "base_w", "base_h", "out_w", "out_h", "format", "adapter")
+    ] + [("gpu", BOOL), ("space", INT), ("range", INT), ("scale", INT)]
+
+
+class VideoData(c.Structure):
+    _fields_ = [("planes", PTR * 8), ("strides", UINT * 8), ("timestamp", c.c_uint64)]
+
+
+Callback = c.CFUNCTYPE(None, PTR, c.POINTER(VideoData))
+
+
+def test(args, stack):
+    binary = args.bin.resolve()
+    obs_root = args.obs.resolve()
+    if args.temporary_registration:
+        temporary_registration(stack, binary / "CamSubjectCamera.dll")
+    channel = f"ObsProbe.{os.getpid()}"
+    os.environ["CST_PROBE_CHANNEL"] = channel
+    plugin = obs_root / "core/win-dshow"
+    os.chdir(obs_root / "bin/64bit")
+    stack.enter_context(os.add_dll_directory(os.getcwd()))
+    lib = c.CDLL(str(Path.cwd() / "obs.dll"))
+
+    def api(name, result, *arguments):
+        f = getattr(lib, name)
+        f.restype, f.argtypes = result, arguments
+        return f
+
+    version = api("obs_get_version_string", STR)().decode()
+    if not version.startswith("33."):
+        raise RuntimeError(f"Test bindings require OBS 33.x, found {version}")
+    startup = api("obs_startup", BOOL, STR, STR, PTR)
+    if not startup(b"en-US", None, None):
+        raise RuntimeError("OBS startup failed")
+    stack.callback(api("obs_shutdown", None))
+    info = VideoInfo(b"libobs-d3d11", 30, 1, 1920, 1080, 1920, 1080, 7, 0, False, 0, 0, 0)
+    result = api("obs_reset_video", INT, c.POINTER(VideoInfo))(c.byref(info))
+    if result != 0:
+        raise RuntimeError(f"OBS D3D11 video initialization failed ({result})")
+    module = PTR()
+    result = api("obs_open_module", INT, c.POINTER(PTR), STR, STR)(
+        c.byref(module), str(plugin / "win-dshow.dll").encode(), str(plugin / "data").encode())
+    if result or not api("obs_init_module", BOOL, PTR)(module):
+        raise RuntimeError(f"Cannot initialize installed OBS win-dshow ({result})")
+
+    props = api("obs_get_source_properties", PTR, STR)(b"dshow_input")
+    if not props:
+        raise RuntimeError("OBS Video Capture Device properties unavailable")
+    stack.callback(api("obs_properties_destroy", None, PTR), props)
+    devices = api("obs_properties_get", PTR, PTR, STR)(props, b"video_device_id")
+    count = api("obs_property_list_item_count", c.c_size_t, PTR)(devices)
+    name = api("obs_property_list_item_name", STR, PTR, c.c_size_t)
+    value = api("obs_property_list_item_string", STR, PTR, c.c_size_t)
+    ids = [value(devices, i) for i in range(count) if name(devices, i) == CAMERA.encode()]
+    if len(ids) != 1:
+        raise RuntimeError(f"OBS listed {len(ids)} matching capture devices")
+    data = api("obs_data_create", PTR)()
+    stack.callback(api("obs_data_release", None, PTR), data)
+    api("obs_data_set_string", None, PTR, STR, STR)(data, b"video_device_id", ids[0])
+    source = api("obs_source_create_private", PTR, STR, STR, PTR)(b"dshow_input", b"Camera acceptance", data)
+    if not source:
+        raise RuntimeError("OBS could not create its capture source")
+    stack.callback(api("obs_source_release", None, PTR), source)
+    set_output = api("obs_set_output_source", None, UINT, PTR)
+    set_output(0, source)
+    stack.callback(set_output, 0, None)
+
+    lock = threading.Condition()
+    counts = {"live": 0, "standby": 0, "other": 0}
+    markers = set()
+    @Callback
+    def receive(_, sample):
+        frame = sample.contents
+        row = frame.planes[0] + 100 * frame.strides[0]
+        pixel = c.string_at(row + 64 * 4, 3)
+        kind = "other"
+        if all(abs(a-b) <= 4 for a,b in zip(pixel, (0xdd, 0xdd, 0xdd))):
+            kind = "live"
+        elif all(abs(a-b) <= 4 for a,b in zip(pixel, (0x2a, 0x25, 0x17))):
+            kind = "standby"
+        with lock:
+            if kind == "live":
+                strip = c.string_at(frame.planes[0] + 1040 * frame.strides[0], 1920 * 4)
+                markers.add(strip.find(bytes((0xe6, 0xef, 0xdf))))
+            counts[kind] += 1
+            lock.notify_all()
+
+    api("obs_add_raw_video_callback", None, PTR, Callback, PTR)(None, receive, None)
+    stack.callback(api("obs_remove_raw_video_callback", None, Callback, PTR), receive, None)
+
+    def expect(kind, n=8):
+        with lock:
+            target = counts[kind] + n
+            if not lock.wait_for(lambda: counts[kind] >= target, timeout=max(12, n / 15)):
+                raise RuntimeError(f"Missing OBS {kind} frames: {counts}")
+
+    def launch():
+        process = subprocess.Popen([binary / "test_frame_producer.exe", channel],
+                                   creationflags=subprocess.CREATE_NO_WINDOW)
+        def stop():
+            if process.poll() is None:
+                process.kill()
+            process.wait(timeout=5)
+        stack.callback(stop)
+        return stop
+
+    expect("standby")
+    stop = launch()
+    expect("live")
+    stop()
+    expect("standby")
+    launch()
+    expect("live")
+    started = time.monotonic()
+    initial = counts.copy()
+    while time.monotonic() - started < args.seconds:
+        expect("live", 15)
+    elapsed = time.monotonic() - started
+    rate = (counts["live"] - initial["live"]) / elapsed
+    if rate < 25 or counts["standby"] != initial["standby"] or counts["other"] != initial["other"] or len(markers - {-1}) < 3:
+        raise RuntimeError(f"Unstable output or stationary pattern: {counts}, {rate:.1f} fps")
+    print(json.dumps({"obs": version, "source": CAMERA, "liveSeconds": round(elapsed, 2),
+                      "observedFps": round(rate, 2), "markerPositions": len(markers - {-1}), **counts}), flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--obs", type=Path, default=Path(os.environ["ProgramFiles"]) / "obs-studio")
+    parser.add_argument("--bin", type=Path, default=Path("out/build/bin"))
+    parser.add_argument("--seconds", type=int, default=5)
+    parser.add_argument("--temporary-registration", action="store_true")
+    with ExitStack() as resources:
+        test(parser.parse_args(), resources)

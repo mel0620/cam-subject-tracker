@@ -1,0 +1,32 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Cam Subject Tracker" Manufacturer="Cam Subject Tracker" Version="0.1.0"
+           UpgradeCode="{F2CFF659-57D5-4047-94AA-89E70DEC6CA2}" Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Cam Subject Tracker is installed." />
+    <MediaTemplate EmbedCab="yes"/>
+    <Property Id="WINDOWSMAJOR">
+      <RegistrySearch Id="WindowsMajor" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="CurrentMajorVersionNumber" Type="raw" Bitness="always64"/>
+    </Property>
+    <Launch Condition='Installed OR (VersionNT64 AND WINDOWSMAJOR = "#10")' Message="Windows 10 or 11 x64 is required."/>
+    <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="INSTALLFOLDER" Name="Cam Subject Tracker"/></StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder"/>
+    <Feature Id="Product" Title="Cam Subject Tracker" Level="1">
+      <Files Directory="INSTALLFOLDER" Include="$(Stage)\**"/>
+      <Component Directory="INSTALLFOLDER" Id="CameraRegistration" Guid="{D6F57424-8C2F-4681-B574-999652952EAD}" Bitness="always64">
+        <RegistryKey Root="HKLM" Key="Software\Classes\CLSID\{61C3D992-B10C-4BC2-A019-3C74CE38B78A}">
+          <RegistryValue Type="string" Value="Cam Subject Tracker Camera"/>
+          <RegistryKey Key="InprocServer32">
+            <RegistryValue Type="string" Value="[INSTALLFOLDER]CamSubjectCamera.dll" KeyPath="yes"/>
+            <RegistryValue Name="ThreadingModel" Type="string" Value="Both"/>
+          </RegistryKey>
+        </RegistryKey>
+        <RegistryKey Root="HKLM" Key="Software\Classes\CLSID\{860BB310-5D01-11D0-BD3B-00A0C911CE86}\Instance\{61C3D992-B10C-4BC2-A019-3C74CE38B78A}">
+          <RegistryValue Name="CLSID" Type="string" Value="{61C3D992-B10C-4BC2-A019-3C74CE38B78A}"/>
+          <RegistryValue Name="FriendlyName" Type="string" Value="Cam Subject Tracker Camera"/>
+        </RegistryKey>
+        <Shortcut Id="AppShortcut" Directory="ProgramMenuFolder" Name="Cam Subject Tracker"
+                  Target="[INSTALLFOLDER]cam_tracker.exe" WorkingDirectory="INSTALLFOLDER"/>
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

@@ -1,0 +1,24 @@
+# Validation status
+
+Development build 0.1.0, tested on 2026-11-26. The project starts with the virtual camera. A passing synthetic test does not certify physical capture or speaker tracking.
+
+| Check | Evidence |
+|---|---|
+| Native Windows build | MSVC 19.29 x64, Qt 6.5.3, CMake/Ninja Release. The desktop loads its QML and reports the Windows version and display adapter. |
+| Native tests | Test-pattern orientation and motion, missing/stale frames, single-producer ownership, fixed frame size, latest-slot selection, producer epoch replacement, QML startup, desktop button start/stop and cross-process graph recovery. |
+| DirectShow graph | A real capture graph negotiates RGB32 at 1920 × 1080 and 30 fps, checks sample timestamps/lengths, force-terminates the publisher, receives standby and resumes live frames on the same graph. |
+| OBS capture module | Windows 11 x64 build 26300, OBS 33.0.1. OBS lists the camera and renders distinct marker positions. A five-second composited output check measured 30.0 fps. |
+| OBS desktop | A separate OBS 33.0.1 portable profile recorded a single scene through Video Capture Device. Decoding the MKV at 5 samples/second produced 26 live samples, 15 standby and 9 live after restart, following one startup sample. |
+| Windows 10 x64 | Awaiting a Windows 10 test target. Repeat the installer, OBS recording and 30-minute checks there. |
+| MSI payload | Windows Installer extracted the x64 MSI successfully. The extracted desktop passed its button-driven output test. Its DirectShow probe received 40 live and 19 standby samples with zero sample errors. |
+| Physical camera and AI | The operator selected Windows 11 as the deployment acceptance target. Windows 10 validation is deferred. Physical-camera capture follows the Windows 11 virtual-camera gate. |
+
+The smoke and soak harnesses use OBS itself or its installed capture module. They use scoped per-user test registration when exercising a development build. Machine-wide deployment is exercised separately through the MSI lifecycle test. The repository includes a Windows CI job; its remote run status must be checked after pushing to a GitHub repository.
+
+## Release gate
+
+- [ ] Record machine-wide install, repair, OBS enumeration and uninstall on each supported Windows version.
+- [ ] Record the Windows 10 and Windows 11 30-minute OBS runs.
+- [ ] Verify upgrade from an earlier installer when a second release exists.
+- [ ] Complete signing and distributor license review before public distribution.
+- [ ] After this milestone, run the physical-camera, tracking and four-hour acceptance matrix against the target Sony and USB capture hardware.

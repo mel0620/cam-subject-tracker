@@ -1,0 +1,4 @@
+#pragma once
+#include <guiddef.h>
+inline constexpr GUID CameraId{0x61c3d992,0xb10c,0x4bc2,{0xa0,0x19,0x3c,0x74,0xce,0x38,0xb7,0x8a}};
+inline constexpr wchar_t CameraName[] = L"Cam Subject Tracker Camera";

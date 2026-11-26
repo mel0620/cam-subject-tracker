@@ -1,0 +1,32 @@
+set(base "${PROJECT_SOURCE_DIR}/.build-tools/classic/Samples/Win7Samples/multimedia/directshow/baseclasses")
+if(NOT EXISTS "${base}/streams.h")
+  message(FATAL_ERROR "Run scripts/bootstrap.ps1 to fetch the DirectShow base classes.")
+endif()
+# The SDK sample uses pre-C++17 syntax. Keep its build settings target-local.
+set(base_units amfilter amvideo arithutil combase dllentry dllsetup mtype source wxdebug
+               wxlist wxutil ctlutil amextra pstream renbase refclock schedule sysclock
+               outputq winutil videoctl winctrl ddmm)
+list(TRANSFORM base_units PREPEND "${base}/")
+list(TRANSFORM base_units APPEND ".cpp")
+add_library(dshow_base STATIC ${base_units})
+set_target_properties(dshow_base PROPERTIES CXX_STANDARD 14)
+target_compile_options(dshow_base PRIVATE /UNOMINMAX)
+# Two declarations in the 2001 umbrella header have redundant class
+# qualifications. Normalize local header copies for conforming C++20 callers.
+set(headers "${CMAKE_CURRENT_BINARY_DIR}/directshow-include")
+file(GLOB sdk_headers "${base}/*.h")
+file(MAKE_DIRECTORY "${headers}")
+foreach(header IN LISTS sdk_headers)
+  get_filename_component(name "${header}" NAME)
+  if(name STREQUAL "videoctl.h" OR name STREQUAL "transip.h")
+    file(READ "${header}" content)
+    string(REPLACE "CAggDirectDraw::~" "~" content "${content}")
+    string(REPLACE "CTransInPlaceFilter::Copy(" "Copy(" content "${content}")
+    file(CONFIGURE OUTPUT "${headers}/${name}" CONTENT "${content}" @ONLY)
+  else()
+    configure_file("${header}" "${headers}/${name}" COPYONLY)
+  endif()
+endforeach()
+target_include_directories(dshow_base SYSTEM PRIVATE "${base}" INTERFACE "${headers}")
+target_compile_definitions(dshow_base PUBLIC _CRT_SECURE_NO_WARNINGS)
+target_link_libraries(dshow_base PUBLIC strmiids winmm ole32 oleaut32 uuid advapi32 gdi32 user32)
