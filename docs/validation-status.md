@@ -12,7 +12,7 @@ Windows 11 validation on 2026-11-26 covers the 0.1.0 virtual-camera foundation a
 | Windows 10 x64 | Awaiting a Windows 10 test target. Repeat the installer, OBS recording and 30-minute checks there. |
 | MSI payload | Windows Installer extracted the x64 MSI successfully. The extracted desktop passed its button-driven output test. Its DirectShow probe received 40 live and 19 standby samples with zero sample errors. |
 | Windows 11 soak | OBS 33.0.1 rendered the moving pattern for 1,800.07 seconds at 30.0 fps. |
-| Installer lifecycle | The 0.1.0 machine-wide MSI installed and repaired successfully. The installed probe streamed from the registered camera. |
+| Installer lifecycle | The 0.1.0 machine-wide MSI installed and repaired successfully. Upgrading to 0.2.0 retained the registered camera. OBS received the Pocket 4 through the installed 0.2.0 binaries at 30.0 fps. Uninstall removed the filter DLL and capture-category entry. |
 | Physical camera | OsmoPocket4 via Media Foundation, 1920 × 1080 at 30 fps. The capture helper published 90 samples in the direct test. A separate OBS capture session measured 30.0 fps for 10 seconds with producer loss and restart. No physical camera footage was saved. |
 | Capture worker recovery | Force-terminating the app's active Pocket 4 worker triggered automatic reopening. The original IPC reader received frames from the same device in a new producer epoch. |
 | Physical USB cycle | A three-minute test window ended with the Pocket 4 still live. No disconnect was observed. Repeat with the physical device and `camera_recovery_probe --usb-cycle OsmoPocket4`. |
@@ -23,7 +23,7 @@ The smoke and soak harnesses use OBS itself or its installed capture module. The
 ## Release gate
 
 - [ ] Record machine-wide install, repair, OBS enumeration and uninstall on each supported Windows version.
-- [ ] Record the Windows 10 and Windows 11 30-minute OBS runs.
-- [ ] Verify upgrade from an earlier installer when a second release exists.
+- [x] Record the Windows 11 30-minute OBS run. Windows 10 was deferred by the operator.
+- [x] Verify upgrade from 0.1.0 to 0.2.0 on Windows 11.
 - [ ] Complete signing and distributor license review before public distribution.
 - [ ] After this milestone, run the physical-camera, tracking and four-hour acceptance matrix against the target Sony and USB capture hardware.
