@@ -21,6 +21,7 @@ class CameraInput final : public QObject {
     Q_PROPERTY(bool tracking READ tracking WRITE setTracking NOTIFY trackingChanged)
     Q_PROPERTY(double maxZoom READ maxZoom WRITE setMaxZoom NOTIFY trackingChanged)
     Q_PROPERTY(double movementThreshold READ movementThreshold WRITE setMovementThreshold NOTIFY trackingChanged)
+    Q_PROPERTY(bool centerSubject READ centerSubject WRITE setCenterSubject NOTIFY trackingChanged)
     Q_PROPERTY(double appliedZoom READ appliedZoom NOTIFY trackingChanged)
     Q_PROPERTY(QString trackingStatus READ trackingStatus NOTIFY trackingChanged)
     Q_PROPERTY(QVariantList boxes READ boxes NOTIFY trackingChanged)
@@ -38,6 +39,7 @@ public:
     bool tracking() const { return tracking_; }
     double maxZoom() const { return maxZoom_; }
     double movementThreshold() const { return movementThreshold_; }
+    bool centerSubject() const { return centerSubject_; }
     double appliedZoom() const { return appliedZoom_; }
     QString trackingStatus() const { return trackingStatus_; }
     QVariantList boxes() const { return boxes_; }
@@ -45,6 +47,7 @@ public:
     void setTracking(bool enabled);
     void setMaxZoom(double zoom);
     void setMovementThreshold(double threshold);
+    void setCenterSubject(bool enabled);
     Q_INVOKABLE void lockPerson(double x, double y);
     Q_INVOKABLE void resetSubject();
     Q_INVOKABLE void refresh();
@@ -79,6 +82,7 @@ private:
     bool tracking_{true};
     double maxZoom_{1.65}, appliedZoom_{1}, lockX_{-1}, lockY_{-1};
     double movementThreshold_{1.0};
+    bool centerSubject_{};
     int revision_{}, selection_{};
     QString trackingStatus_;
     QVariantList boxes_;

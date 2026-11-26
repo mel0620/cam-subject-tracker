@@ -26,6 +26,10 @@ All 10 native tests passed, including smoothing, crop bounds, wide-view fallback
 
 All 13 native tests passed. In simulated 1080p framing, the crop changed by less than one pixel through a sustained sideways hand extension and a brief overhead gesture. Sustained walking triggered a gradual pan and zoom adjustment within the configured speed limits. The High setting held steady during a stance shift that triggered reframing at Low.
 
+## Centering option in build 0.3.2
+
+All 15 native tests passed. Enabling Center subject moved the crop toward the locked person's center within the existing tilt limit and kept the zoom steady. A separate test kept the crop within the source frame when the subject stood near its edge.
+
 The smoke and soak harnesses use OBS itself or its installed capture module. They use scoped per-user test registration when exercising a development build. Machine-wide deployment is exercised separately through the MSI lifecycle test. The repository includes a Windows CI job; its remote run status must be checked after pushing to a GitHub repository.
 
 ## Release gate

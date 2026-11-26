@@ -54,6 +54,12 @@ Window {
         RowLayout {
             Layout.fillWidth: true
             CheckBox { text: "Auto track"; checked: cameraInput.tracking; onToggled: cameraInput.tracking=checked }
+            CheckBox {
+                text: "Center subject"
+                enabled: cameraInput.tracking
+                checked: cameraInput.centerSubject
+                onToggled: cameraInput.centerSubject = checked
+            }
             Caption { text: cameraInput.active ? cameraInput.trackingStatus : ""; Layout.fillWidth: true; elide: Text.ElideRight }
             ComboBox {
                 Layout.preferredWidth: 106

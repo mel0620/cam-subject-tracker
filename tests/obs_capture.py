@@ -127,7 +127,8 @@ def test(args, stack):
         # A 16:9 frame shifts into this region only as the crop follows the subject.
         temp = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         controls = temp / "tracking.json"
-        controls.write_text('{"enabled":true,"revision":1,"selection":1,"zoom":1.65}', encoding="ascii")
+        controls.write_text(json.dumps({"enabled": True, "revision": 1, "selection": 1,
+                                        "zoom": 1.65, "centerSubject": args.center_subject}), encoding="ascii")
         crop_samples = set()
     @Callback
     def receive(_, sample):
@@ -194,8 +195,13 @@ def test(args, stack):
         report = json.loads(process.stdout.readline())
         if report["zoom"] <= 1.35 or report["cropCenterX"] < 0.57 or len(crop_samples) < 3:
             raise RuntimeError(f"Expected an off-center crop and changing output pixels: {report}")
+        if args.center_subject:
+            person = next(box for box in report["boxes"] if box["current"])
+            if abs(report["cropCenterY"] - person["sourceY"]) >= 0.015:
+                raise RuntimeError(f"Expected the subject at the vertical center of the crop: {report}")
         print(json.dumps({"tracking": report["trackingStatus"], "zoom": report["zoom"],
-                          "cropCenterX": report["cropCenterX"], "uniquePixelSamples": len(crop_samples)}), flush=True)
+                          "cropCenterX": report["cropCenterX"], "cropCenterY": report["cropCenterY"],
+                          "uniquePixelSamples": len(crop_samples)}), flush=True)
     print(json.dumps({"obs": version, "source": CAMERA, "liveSeconds": round(elapsed, 2),
                       "observedFps": round(rate, 2), "markerPositions": len(markers - {-1}), **counts}), flush=True)
 
@@ -208,6 +214,7 @@ if __name__ == "__main__":
     parser.add_argument("--physical-name", help="Open exactly this physical camera and check composited frames without saving images")
     parser.add_argument("--tracking-fixture", type=lambda s: Path(s).resolve(),
                         help="Test detection and the OBS feed with the off-center synthetic validation image")
+    parser.add_argument("--center-subject", action="store_true", help="Check vertical centering with the tracking fixture")
     parser.add_argument("--temporary-registration", action="store_true")
     with ExitStack() as resources:
         test(parser.parse_args(), resources)

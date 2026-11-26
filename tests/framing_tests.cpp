@@ -93,6 +93,47 @@ TEST(Framing, HighThresholdHoldsOnSmallChangesInStance) {
     EXPECT_NEAR(highCrop.center().x(),960.0,1.0);
     EXPECT_GT(lowCrop.center().x(),1060.0);
 }
+TEST(Framing, CenterSubjectRecentersTheLockedPersonSmoothly) {
+    const QSize source(1920,1080);
+    const cst::Detection person{{0.50,0.38,0.20,0.40},0.95f};
+    const auto start = cst::TrackingClock::now();
+    cst::Framing framing;
+    QRectF previous, original;
+    for (int i=0; i<320; ++i) {
+        const auto time = start + i*33ms;
+        if (i%4 == 0) {
+            const cst::TrackingResult sample{time,{person},{}};
+            framing.update(sample,i==0 ? std::optional{person.box.center()} : std::nullopt);
+        }
+        const auto crop = framing.crop(source,1.65,true,time,1.0,i>=220);
+        if (i==219) original=crop;
+        if (i>=220) {
+            EXPECT_LE(std::abs(crop.center().y()-previous.center().y()),0.14*0.033*source.height()+0.01);
+            EXPECT_NEAR(crop.width(),original.width(),1.0);
+        }
+        previous=crop;
+    }
+    EXPECT_TRUE(framing.manual());
+    EXPECT_NEAR(original.center().y(),(0.38+0.40*0.42)*source.height(),1.0);
+    EXPECT_NEAR(previous.center().x(),person.box.center().x()*source.width(),1.0);
+    EXPECT_NEAR(previous.center().y(),person.box.center().y()*source.height(),1.0);
+}
+TEST(Framing, CenterSubjectRespectsTheSourceEdges) {
+    const auto start = cst::TrackingClock::now();
+    const QSize source(1920,1080);
+    const QRectF fullFrame(QPointF(0,0),QSizeF(source));
+    const cst::Detection person{{0.86,0.75,0.12,0.20},0.95f};
+    cst::Framing framing;
+    QRectF crop;
+    for (int i=0; i<240; ++i) {
+        const auto time = start + i*33ms;
+        if (i%4 == 0) framing.update({time,{person},{}},std::nullopt);
+        crop = framing.crop(source,2.0,true,time,1.0,true);
+        EXPECT_TRUE(fullFrame.contains(crop));
+    }
+    EXPECT_NEAR(crop.right(),source.width(),1.0);
+    EXPECT_NEAR(crop.bottom(),source.height(),1.0);
+}
 TEST(Framing, ManualLockDoesNotTransferToAnotherPerson) {
     const auto start = cst::TrackingClock::now();
     const cst::Detection left{{0.15,0.20,0.17,0.48},0.89f};

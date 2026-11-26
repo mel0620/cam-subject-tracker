@@ -79,6 +79,7 @@ void run(const QStringList& args) {
             auto crop=tracking.process(image);
             report=tracking.report(crop,image.size(),QSize(cst::Width,cst::Height));
             report["cropCenterX"]=crop.center().x()/image.width();
+            report["cropCenterY"]=crop.center().y()/image.height();
             if (!report["trackingError"].toString().isEmpty()) break;
             cst::renderCameraFrame(image,crop,output);
             if (publisher) publisher->publish(frame);

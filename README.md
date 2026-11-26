@@ -13,6 +13,8 @@ With **Auto track** enabled, the app follows a single detected person. If severa
 
 **Threshold Medium** holds a steady shot through small motions and brief gestures. Use **Threshold High** for a steadier podium shot or **Threshold Low** when you want the camera to follow smaller changes in position. Panning waits for sustained subject movement, and zooming waits longer for a sustained change in apparent subject height.
 
+Turn on **Center subject** to place the tracked person in the middle of the OBS shot as space in the source image allows. The app still waits for sustained movement before reframing. This setting is saved for your next session.
+
 The deployment target is Windows 11 x64. Windows 10, the church Sony HDMI chain, and hardware-specific HDMI signal-loss behavior remain unverified.
 
 ## Build and package

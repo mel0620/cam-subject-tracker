@@ -54,6 +54,7 @@ CameraInput::CameraInput(Startup startup,QObject* parent) : QObject(parent),test
             tracking_=o["tracking"].toBool(true);
             maxZoom_=std::clamp(o["maxZoom"].toDouble(1.65),1.0,2.0);
             movementThreshold_=std::clamp(o["movementThreshold"].toDouble(1.0),0.65,1.40);
+            centerSubject_=o["centerSubject"].toBool();
         }
     }
     CM_NOTIFY_FILTER filter{}; filter.cbSize=sizeof(filter); filter.FilterType=CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE;
@@ -96,7 +97,7 @@ void CameraInput::save() {
     if (f.open(QIODevice::WriteOnly)) {
         f.write(QJsonDocument(QJsonObject{{"schema",1},{"link",link_},{"hardwareKey",hardwareKey_},{"mode",mode_},
             {"active",active_},{"reconnect",auto_},{"tracking",tracking_},{"maxZoom",maxZoom_},
-            {"movementThreshold",movementThreshold_}}).toJson());
+            {"movementThreshold",movementThreshold_},{"centerSubject",centerSubject_}}).toJson());
         f.commit();
     }
 }
@@ -116,7 +117,7 @@ void CameraInput::writeControls() {
     QSaveFile file(controls_.filePath("tracking.json"));
     if (!file.open(QIODevice::WriteOnly)) return;
     file.write(QJsonDocument(QJsonObject{{"revision",++revision_},{"selection",selection_},
-        {"enabled",tracking_},{"zoom",maxZoom_},{"movementThreshold",movementThreshold_},
+        {"enabled",tracking_},{"zoom",maxZoom_},{"movementThreshold",movementThreshold_},{"centerSubject",centerSubject_},
         {"x",lockX_},{"y",lockY_}}).toJson(QJsonDocument::Compact));
     file.commit();
 }
@@ -142,6 +143,13 @@ void CameraInput::setMaxZoom(double zoom) {
 void CameraInput::setMovementThreshold(double threshold) {
     movementThreshold_=std::clamp(threshold,0.65,1.40);
     writeControls(); save(); emit trackingChanged();
+}
+void CameraInput::setCenterSubject(bool enabled) {
+    if (centerSubject_ == enabled) return;
+    centerSubject_ = enabled;
+    writeControls();
+    save();
+    emit trackingChanged();
 }
 void CameraInput::lockPerson(double x, double y) {
     if (!worker_ || !tracking_ || !live_) return;

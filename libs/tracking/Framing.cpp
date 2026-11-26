@@ -89,7 +89,7 @@ void Framing::update(const TrackingResult& result, std::optional<QPointF> lock) 
     }
 }
 QRectF Framing::crop(QSize source, double zoom, bool enabled, TrackingClock::time_point now,
-                    double movementThreshold) {
+                    double movementThreshold, bool centerSubject) {
     using Seconds = std::chrono::duration<double>;
     const double dt = std::clamp(Seconds(now - lastFrame_).count(), 0.001, 0.10);
     lastFrame_ = now;
@@ -103,13 +103,13 @@ QRectF Framing::crop(QSize source, double zoom, bool enabled, TrackingClock::tim
     double desiredX = 0.5, desiredY = 0.5, desiredScale = 1;
     if (hasTarget(now)) {
         const double subjectX = person_.center().x();
-        const double subjectY = person_.top() + person_.height() * 0.42;
+        const double subjectY = person_.top() + person_.height() * (centerSubject ? 0.5 : 0.42);
         // Hands often expand the detection sideways without the person getting closer.
         const double subjectScale = std::clamp(person_.height() * 1.12, 1.0 / zoom, 1.0);
-        if (!goalsSeeded_) {
+        if (!goalsSeeded_ || centerSubject != previousCenterSubject_) {
             pan_.set(subjectX);
             tilt_.set(subjectY);
-            zoom_.set(subjectScale);
+            if (!goalsSeeded_) zoom_.set(subjectScale);
             panReference_ = tiltReference_ = person_;
             goalsSeeded_ = true;
         } else if (lastSeen_ != lastGoalUpdate_) {
@@ -118,10 +118,14 @@ QRectF Framing::crop(QSize source, double zoom, bool enabled, TrackingClock::tim
                                              person_.right() - panReference_.right());
             const double dy = sharedMovement(person_.top() - tiltReference_.top(),
                                              person_.bottom() - tiltReference_.bottom());
-            if (pan_.update(pan_.value + dx, 0.10 * scale_ * movementThreshold, lastSeen_, ConfirmMovement))
+            if (pan_.update(pan_.value + dx, 0.10 * scale_ * movementThreshold, lastSeen_, ConfirmMovement)) {
+                if (centerSubject) pan_.set(subjectX);
                 panReference_ = person_;
-            if (tilt_.update(tilt_.value + dy, 0.12 * scale_ * movementThreshold, lastSeen_, ConfirmMovement))
+            }
+            if (tilt_.update(tilt_.value + dy, 0.12 * scale_ * movementThreshold, lastSeen_, ConfirmMovement)) {
+                if (centerSubject) tilt_.set(subjectY);
                 tiltReference_ = person_;
+            }
             zoom_.update(subjectScale, 0.09 * movementThreshold, lastSeen_, ConfirmZoom);
         }
         if (zoom != previousZoom_) zoom_.set(subjectScale);
@@ -133,6 +137,7 @@ QRectF Framing::crop(QSize source, double zoom, bool enabled, TrackingClock::tim
         goalsSeeded_ = false;
     }
     previousZoom_ = zoom;
+    previousCenterSubject_ = centerSubject;
     ease(x_, panVelocity_, desiredX, dt, 0.56, 0.20, 0.45);
     ease(y_, tiltVelocity_, desiredY, dt, 0.65, 0.14, 0.35);
     ease(scale_, zoomVelocity_, desiredScale, dt, 0.76, 0.17, 0.32);

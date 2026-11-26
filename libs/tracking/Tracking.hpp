@@ -32,7 +32,7 @@ public:
     void update(const TrackingResult& result, std::optional<QPointF> lock);
     void reset();
     QRectF crop(QSize source, double zoom, bool enabled, TrackingClock::time_point now,
-                double movementThreshold = 1.0);
+                double movementThreshold = 1.0, bool centerSubject = false);
     QRectF target() const { return person_; }
     bool hasTarget(TrackingClock::time_point now) const;
     bool manual() const { return manual_; }
@@ -52,6 +52,6 @@ private:
     double panVelocity_{}, tiltVelocity_{}, zoomVelocity_{};
     Goal pan_, tilt_, zoom_;
     double previousZoom_{};
-    bool manual_{}, goalsSeeded_{};
+    bool manual_{}, goalsSeeded_{}, previousCenterSubject_{};
 };
 }
