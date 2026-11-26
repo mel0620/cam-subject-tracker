@@ -3,6 +3,7 @@ import QtQuick.Window
 import QtQuick.Layouts
 import QtQuick.Controls.Basic
 import CamTracker 1.0
+import "Palettes.js" as Palettes
 
 Window {
     id: studio
@@ -11,27 +12,20 @@ Window {
     minimumWidth: 520
     minimumHeight: 560
     visible: true
-    color: canvas
+    color: colors.canvas
     title: "Cam Subject Tracker"
 
-    readonly property color canvas: "#0b111d"
-    readonly property color surface: "#111b2b"
-    readonly property color field: "#0c1523"
-    readonly property color line: "#263449"
-    readonly property color ink: "#eef4ff"
-    readonly property color muted: "#a4b3c9"
-    readonly property color mint: "#58e1ae"
-    readonly property color amber: "#f7cc89"
+    readonly property var colors: Palettes.get(appearance.theme)
     readonly property url appIcon: "qrc:/assets/app-icon.png"
 
     component Copy: Text {
-        color: studio.ink
+        color: studio.colors.ink
         font.family: uiFont
         font.pixelSize: 14
     }
 
     component Detail: Copy {
-        color: studio.muted
+        color: studio.colors.muted
         font.pixelSize: 13
         wrapMode: Text.WordWrap
     }
@@ -49,20 +43,20 @@ Window {
     component Separator: Rectangle {
         Layout.fillWidth: true
         implicitHeight: 1
-        color: studio.line
+        color: studio.colors.line
     }
 
     component Panel: Rectangle {
         radius: 12
-        border.color: studio.line
-        color: studio.surface
+        border.color: studio.colors.line
+        color: studio.colors.surface
     }
 
     component StatusPill: Rectangle {
         id: pill
         property string label
-        property color tone: studio.mint
-        property color tint: "#142d2b"
+        property color tone: studio.colors.accent
+        property color tint: studio.colors.ready
         color: tint
         radius: 12
         implicitWidth: pillContent.implicitWidth + 18
@@ -89,18 +83,18 @@ Window {
         contentItem: Text {
             text: button.text
             font: button.font
-            color: !button.enabled ? studio.muted : button.primary ? "#0c2a24" : studio.ink
+            color: !button.enabled ? studio.colors.muted : button.primary ? studio.colors.primaryInk : studio.colors.ink
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }
         background: Rectangle {
             radius: 7
-            color: !button.enabled ? studio.field : button.primary
-                   ? (button.down ? "#38bd90" : button.hovered ? "#7aecbf" : studio.mint)
-                   : (button.down ? "#192b42" : button.hovered ? "#1d2a3d" : studio.surface)
-            border.color: button.visualFocus ? studio.mint
-                          : button.primary && button.enabled ? color : studio.line
+            color: !button.enabled ? studio.colors.field : button.primary
+                   ? (button.down ? studio.colors.primaryPressed : button.hovered ? studio.colors.primaryHover : studio.colors.accent)
+                   : (button.down ? studio.colors.pressed : button.hovered ? studio.colors.hover : studio.colors.surface)
+            border.color: button.visualFocus ? studio.colors.accent
+                          : button.primary && button.enabled ? color : studio.colors.line
         }
     }
 
@@ -120,7 +114,7 @@ Window {
             onPaint: {
                 const ctx = getContext("2d")
                 ctx.clearRect(0, 0, width, height)
-                ctx.strokeStyle = studio.muted
+                ctx.strokeStyle = studio.colors.muted
                 ctx.lineWidth = 1.5
                 ctx.beginPath()
                 ctx.moveTo(1, 1)
@@ -132,15 +126,15 @@ Window {
         contentItem: Text {
             text: select.displayText
             font: select.font
-            color: select.enabled && select.currentIndex >= 0 ? studio.ink : studio.muted
+            color: select.enabled && select.currentIndex >= 0 ? studio.colors.ink : studio.colors.muted
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }
         background: Rectangle {
             radius: 7
-            color: studio.field
-            border.color: select.visualFocus || select.popup.visible ? studio.mint
-                          : select.hovered && select.enabled ? "#516781" : studio.line
+            color: studio.colors.field
+            border.color: select.visualFocus || select.popup.visible ? studio.colors.accent
+                          : select.hovered && select.enabled ? studio.colors.strongLine : studio.colors.line
         }
         delegate: ItemDelegate {
             id: option
@@ -155,13 +149,13 @@ Window {
             contentItem: Text {
                 text: option.text
                 font: select.font
-                color: option.index === select.currentIndex ? studio.mint : studio.ink
+                color: option.index === select.currentIndex ? studio.colors.accent : studio.colors.ink
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
             }
             background: Rectangle {
                 radius: 5
-                color: option.highlighted || option.hovered ? "#213047" : "transparent"
+                color: option.highlighted || option.hovered ? studio.colors.selected : "transparent"
             }
         }
         popup: Popup {
@@ -176,7 +170,7 @@ Window {
                 currentIndex: select.highlightedIndex
                 ScrollBar.vertical: ScrollBar {}
             }
-            background: Rectangle { color: "#152136"; radius: 8; border.color: studio.line }
+            background: Rectangle { color: studio.colors.menu; radius: 8; border.color: studio.colors.line }
         }
     }
 
@@ -191,7 +185,7 @@ Window {
         contentItem: Text {
             text: setting.text
             font: setting.font
-            color: setting.enabled ? studio.ink : studio.muted
+            color: setting.enabled ? studio.colors.ink : studio.colors.muted
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
             rightPadding: 47
@@ -202,15 +196,15 @@ Window {
             implicitWidth: 35
             implicitHeight: 20
             radius: 10
-            color: setting.checked && setting.enabled ? studio.mint : "#35465e"
-            border.color: setting.visualFocus ? studio.ink : "transparent"
+            color: setting.checked && setting.enabled ? studio.colors.accent : studio.colors.toggleOff
+            border.color: setting.visualFocus ? studio.colors.ink : "transparent"
             Rectangle {
                 x: setting.checked ? parent.width - width - 3 : 3
                 y: 3
                 width: 14
                 height: 14
                 radius: 7
-                color: setting.checked && setting.enabled ? "#11332b" : "#eff5ff"
+                color: setting.checked && setting.enabled ? studio.colors.primaryInk : studio.colors.toggleKnob
                 Behavior on x { NumberAnimation { duration: 110 } }
             }
         }
@@ -231,7 +225,7 @@ Window {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 66
-            color: "#0e1726"
+            color: studio.colors.header
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 24
@@ -243,11 +237,31 @@ Window {
                     source: studio.appIcon
                     sourceSize: Qt.size(68, 68)
                 }
-                Heading { text: "Cam Subject Tracker"; font.pixelSize: 18; Layout.fillWidth: true }
+                Heading {
+                    text: "Cam Subject Tracker"
+                    font.pixelSize: 18
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
+                }
                 StatusPill {
-                    label: monitor.registered ? "OBS camera ready" : "OBS registration missing"
-                    tone: monitor.registered ? studio.mint : studio.amber
-                    tint: monitor.registered ? "#132c2a" : "#35291f"
+                    label: studio.width < 760 ? (monitor.registered ? "OBS ready" : "OBS unavailable")
+                           : monitor.registered ? "OBS camera ready" : "OBS registration missing"
+                    tone: monitor.registered ? studio.colors.accent : studio.colors.warning
+                    tint: monitor.registered ? studio.colors.ready : studio.colors.caution
+                }
+                Select {
+                    objectName: "themeMenu"
+                    Layout.preferredWidth: studio.width < 760 ? 108 : 132
+                    Accessible.name: "App theme"
+                    model: [{label:"Slate Dark", id:"slate"}, {label:"Midnight", id:"midnight"},
+                            {label:"Light", id:"light"}, {label:"Warm Light", id:"warm"}]
+                    textRole: "label"
+                    valueRole: "id"
+                    currentIndex: model.findIndex(option => option.id === appearance.theme)
+                    onActivated: index => appearance.theme = valueAt(index)
+                    ToolTip.visible: hovered
+                    ToolTip.text: "App theme"
                 }
             }
         }
@@ -297,17 +311,17 @@ Window {
                                     StatusPill {
                                         label: cameraInput.picking ? "Full-frame preview"
                                                : monitor.live ? (cameraInput.active ? "Live" : "Test pattern") : "Standby"
-                                        tone: monitor.live ? studio.mint : studio.muted
-                                        tint: monitor.live ? "#132c2a" : "#1d2b40"
+                                        tone: monitor.live ? studio.colors.accent : studio.colors.muted
+                                        tint: monitor.live ? studio.colors.ready : studio.colors.neutral
                                     }
                                 }
                                 Rectangle {
                                     id: stage
                                     Layout.fillWidth: true
                                     implicitHeight: width * 9/16
-                                    color: "#09111e"
+                                    color: studio.colors.stage
                                     radius: 8
-                                    border.color: studio.line
+                                    border.color: studio.colors.line
                                     clip: true
 
                                     OutputMonitor {
@@ -340,20 +354,20 @@ Window {
                                                 hoverEnabled: true
                                                 onClicked: cameraInput.lockPerson(modelData.personFrame, modelData.personIndex)
                                                 background: Rectangle {
-                                                    color: candidate.hovered || candidate.visualFocus ? "#3258e1ae" : "transparent"
+                                                    color: candidate.hovered || candidate.visualFocus ? Qt.alpha(studio.colors.accent, 0.20) : "transparent"
                                                     border.width: candidate.modelData.current || candidate.hovered || candidate.visualFocus ? 3 : 2
-                                                    border.color: candidate.modelData.current ? studio.mint : studio.amber
+                                                    border.color: candidate.modelData.current ? studio.colors.accent : studio.colors.warning
                                                     radius: 5
                                                 }
                                                 Copy {
                                                     visible: cameraInput.picking && candidate.width > 27 && candidate.height > 22
                                                     text: candidate.modelData.personIndex + 1
-                                                    color: studio.amber
+                                                    color: studio.colors.warning
                                                     x: 5
                                                     y: 3
                                                     font.weight: Font.DemiBold
                                                     style: Text.Outline
-                                                    styleColor: studio.canvas
+                                                    styleColor: studio.colors.canvas
                                                 }
                                             }
                                         }
@@ -406,7 +420,7 @@ Window {
                                 }
                                 Detail {
                                     Layout.fillWidth: true
-                                    color: studio.amber
+                                    color: studio.colors.warning
                                     text: monitor.message
                                     visible: text.length > 0
                                 }
@@ -429,7 +443,7 @@ Window {
                             anchors.margins: 18
                             spacing: 9
                             Heading { text: "Input" }
-                            FieldLabel { text: "Camera"; Layout.topMargin: 3; color: studio.muted }
+                            FieldLabel { text: "Camera"; Layout.topMargin: 3; color: studio.colors.muted }
                             Select {
                                 Layout.fillWidth: true
                                 Accessible.name: "Input camera"
@@ -453,7 +467,7 @@ Window {
                                 Item { Layout.fillWidth: true }
                                 Action { text: "Stop"; enabled: cameraInput.active; onClicked: cameraInput.stop() }
                             }
-                            FieldLabel { text: "Input format"; Layout.topMargin: 3; color: studio.muted }
+                            FieldLabel { text: "Input format"; Layout.topMargin: 3; color: studio.colors.muted }
                             Select {
                                 Layout.fillWidth: true
                                 Accessible.name: "Input format"
@@ -493,8 +507,8 @@ Window {
                                 columns: 2
                                 columnSpacing: 9
                                 rowSpacing: 6
-                                FieldLabel { text: "Framing"; color: studio.muted; Layout.fillWidth: true; Layout.preferredWidth: 1 }
-                                FieldLabel { text: "Movement threshold"; color: studio.muted; Layout.fillWidth: true; Layout.preferredWidth: 1 }
+                                FieldLabel { text: "Framing"; color: studio.colors.muted; Layout.fillWidth: true; Layout.preferredWidth: 1 }
+                                FieldLabel { text: "Movement threshold"; color: studio.colors.muted; Layout.fillWidth: true; Layout.preferredWidth: 1 }
                                 Select {
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1
@@ -602,6 +616,31 @@ Window {
                             elide: Text.ElideRight
                             text: systemName + "  ·  " + graphicsName
                             font.pixelSize: 11
+                        }
+                        AbstractButton {
+                            id: developerCredit
+                            text: "Developed by Rommel Cuneta"
+                            hoverEnabled: true
+                            focusPolicy: Qt.TabFocus
+                            implicitWidth: contentItem.implicitWidth + 8
+                            implicitHeight: 25
+                            Accessible.description: "Opens rommelcuneta.com"
+                            onClicked: Qt.openUrlExternally("https://rommelcuneta.com/")
+                            contentItem: Detail {
+                                text: developerCredit.text
+                                color: studio.colors.accent
+                                font.pixelSize: 12
+                                font.underline: developerCredit.hovered || developerCredit.visualFocus
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                color: developerCredit.visualFocus ? studio.colors.hover : "transparent"
+                                border.color: developerCredit.visualFocus ? studio.colors.accent : "transparent"
+                                radius: 5
+                            }
+                            ToolTip.visible: hovered
+                            ToolTip.text: "rommelcuneta.com"
                         }
                         Detail { text: "v" + appVersion; font.pixelSize: 11 }
                     }

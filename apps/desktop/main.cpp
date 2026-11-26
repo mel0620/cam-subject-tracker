@@ -1,12 +1,14 @@
 #include <QGuiApplication>
 #include "Monitor.hpp"
 #include "CameraInput.hpp"
+#include "Appearance.hpp"
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QSysInfo>
 #include <QTimer>
 #include <QStandardPaths>
 #include <QFontDatabase>
+#include <QDir>
 #include <QIcon>
 #include <QQuickWindow>
 #include <windows.h>
@@ -32,10 +34,16 @@ int main(int argc, char *argv[]) {
     adapter.cb = sizeof(adapter);
     CameraInput input(exerciseOutput || smokeTest
         ? CameraInput::Startup::Disabled : CameraInput::Startup::Normal);
+    const QDir appData(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
+    const int themeIndex = arguments.indexOf("--theme");
+    const auto previewTheme = smokeTest || exerciseOutput
+        ? (themeIndex >= 0 ? arguments.value(themeIndex + 1, "slate") : QStringLiteral("slate")) : QString{};
+    Appearance appearance(appData.filePath("appearance.ini"), previewTheme);
     QQmlApplicationEngine engine;
     auto *context = engine.rootContext();
     context->setContextProperty("uiFont", uiFont);
     context->setContextProperty("cameraInput",&input);
+    context->setContextProperty("appearance",&appearance);
     context->setContextProperty("appVersion", app.applicationVersion());
     context->setContextProperty("systemName", QSysInfo::prettyProductName());
     context->setContextProperty("graphicsName", EnumDisplayDevicesW(nullptr, 0, &adapter, 0)
@@ -46,7 +54,10 @@ int main(int argc, char *argv[]) {
         auto* root = engine.rootObjects().front();
         auto* monitor = root->findChild<Monitor*>("monitor");
         auto* button = root->findChild<QObject*>("patternButton");
-        if (!monitor || !button) return 2;
+        auto* themeMenu = root->findChild<QObject*>("themeMenu");
+        if (!monitor || !button || !themeMenu) return 2;
+        if (!QMetaObject::invokeMethod(themeMenu, "activated", Q_ARG(int, 2)) ||
+            appearance.theme() != "light") return 7;
         QObject::connect(monitor, &Monitor::statusChanged, &app,
             [monitor, button, seenLive = false]() mutable {
                 if (!monitor->message().isEmpty()) QCoreApplication::exit(3);

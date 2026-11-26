@@ -21,6 +21,8 @@ With **Auto track** enabled, the app follows a single detected person. For a gro
 
 Turn on **Center subject** to place the tracked person in the middle of the OBS shot as space in the source image allows. The app still waits for sustained movement before reframing. This setting is saved for your next session.
 
+Use the theme menu at the top of the app to choose **Slate Dark**, **Midnight**, **Light**, or **Warm Light**. Your choice is saved between sessions.
+
 The deployment target is Windows 11 x64. Windows 10, the church Sony HDMI chain, and hardware-specific HDMI signal-loss behavior remain unverified.
 
 ## Build and package
