@@ -1,0 +1,11 @@
+/.build-tools/
+/out/
+/aqtinstall.log
+/*.7z
+/.vs/
+/CMakeUserPresets.json
+*.user
+*.pfx
+*.pem
+.env
+*.onnx
