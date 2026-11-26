@@ -1,5 +1,5 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Cam Subject Tracker" Manufacturer="Cam Subject Tracker" Version="$(ProductVersion)"
+  <Package Name="Cam Subject Tracker" Manufacturer="Rommel Cuneta" Version="$(ProductVersion)"
            UpgradeCode="{F2CFF659-57D5-4047-94AA-89E70DEC6CA2}" Scope="perMachine">
     <MajorUpgrade DowngradeErrorMessage="A newer version of Cam Subject Tracker is installed." />
     <MediaTemplate EmbedCab="yes"/>
