@@ -3,6 +3,8 @@
            UpgradeCode="{F2CFF659-57D5-4047-94AA-89E70DEC6CA2}" Scope="perMachine">
     <MajorUpgrade DowngradeErrorMessage="A newer version of Cam Subject Tracker is installed." />
     <MediaTemplate EmbedCab="yes"/>
+    <Icon Id="AppIcon.ico" SourceFile="$(Stage)\app-icon.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico"/>
     <Property Id="WINDOWSMAJOR">
       <RegistrySearch Id="WindowsMajor" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
                       Name="CurrentMajorVersionNumber" Type="raw" Bitness="always64"/>
@@ -25,7 +27,7 @@
           <RegistryValue Name="FriendlyName" Type="string" Value="Cam Subject Tracker Camera"/>
         </RegistryKey>
         <Shortcut Id="AppShortcut" Directory="ProgramMenuFolder" Name="Cam Subject Tracker"
-                  Target="[INSTALLFOLDER]cam_tracker.exe" WorkingDirectory="INSTALLFOLDER"/>
+                  Target="[INSTALLFOLDER]cam_tracker.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon.ico"/>
       </Component>
     </Feature>
   </Package>

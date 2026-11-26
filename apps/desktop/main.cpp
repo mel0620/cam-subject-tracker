@@ -6,12 +6,22 @@
 #include <QSysInfo>
 #include <QTimer>
 #include <QStandardPaths>
+#include <QFontDatabase>
+#include <QIcon>
+#include <QQuickWindow>
 #include <windows.h>
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("Cam Subject Tracker");
     app.setApplicationVersion(CST_VERSION);
+    app.setWindowIcon(QIcon(":/assets/app-icon.png"));
+    const auto fontId = QFontDatabase::addApplicationFont(":/assets/Geist-Regular.ttf");
+    QFontDatabase::addApplicationFont(":/assets/Geist-Medium.ttf");
+    QFontDatabase::addApplicationFont(":/assets/Geist-SemiBold.ttf");
+    const QString uiFont = QFontDatabase::applicationFontFamilies(fontId).value(0, app.font().family());
+    const auto arguments = app.arguments();
+    const bool smokeTest = arguments.contains("--smoke-test");
     const bool exerciseOutput = app.arguments().contains("--test-output");
     if (exerciseOutput) {
         qputenv("CST_PROBE_CHANNEL", "DesktopTest." + QByteArray::number(GetCurrentProcessId()));
@@ -20,10 +30,11 @@ int main(int argc, char *argv[]) {
     qmlRegisterType<Monitor>("CamTracker", 1, 0, "OutputMonitor");
     DISPLAY_DEVICEW adapter{};
     adapter.cb = sizeof(adapter);
-    CameraInput input(exerciseOutput || app.arguments().contains("--smoke-test")
+    CameraInput input(exerciseOutput || smokeTest
         ? CameraInput::Startup::Disabled : CameraInput::Startup::Normal);
     QQmlApplicationEngine engine;
     auto *context = engine.rootContext();
+    context->setContextProperty("uiFont", uiFont);
     context->setContextProperty("cameraInput",&input);
     context->setContextProperty("appVersion", app.applicationVersion());
     context->setContextProperty("systemName", QSysInfo::prettyProductName());
@@ -49,6 +60,18 @@ int main(int argc, char *argv[]) {
         QMetaObject::invokeMethod(button, "clicked", Qt::QueuedConnection);
         QTimer::singleShot(8000, &app, [] { QCoreApplication::exit(4); });
     }
-    if (app.arguments().contains("--smoke-test")) QTimer::singleShot(250, &app, &QGuiApplication::quit);
+    if (smokeTest) {
+        const int snapshotIndex = arguments.indexOf("--snapshot");
+        if (snapshotIndex < 0) {
+            QTimer::singleShot(250, &app, &QGuiApplication::quit);
+        } else {
+            auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+            if (!window || arguments.value(snapshotIndex + 1).isEmpty()) return 5;
+            if (arguments.contains("--compact")) window->resize(600, 760);
+            QTimer::singleShot(600, &app, [window, file = arguments.value(snapshotIndex + 1)] {
+                QCoreApplication::exit(window->grabWindow().save(file) ? 0 : 6);
+            });
+        }
+    }
     return app.exec();
 }
