@@ -293,9 +293,10 @@ Window {
                                 spacing: 13
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    Heading { text: "Output preview"; Layout.fillWidth: true }
+                                    Heading { text: cameraInput.picking ? "Select subject" : "Output preview"; Layout.fillWidth: true }
                                     StatusPill {
-                                        label: monitor.live ? (cameraInput.active ? "Live" : "Test pattern") : "Standby"
+                                        label: cameraInput.picking ? "Full-frame preview"
+                                               : monitor.live ? (cameraInput.active ? "Live" : "Test pattern") : "Standby"
                                         tone: monitor.live ? studio.mint : studio.muted
                                         tint: monitor.live ? "#132c2a" : "#1d2b40"
                                     }
@@ -314,23 +315,45 @@ Window {
                                         objectName: "monitor"
                                         anchors.fill: parent
                                         anchors.margins: 1
+                                        opacity: live && !cameraInput.picking ? 1 : 0
+                                    }
+                                    OutputMonitor {
+                                        id: selectionMonitor
+                                        selectionPreview: true
+                                        anchors.fill: monitor
+                                        visible: cameraInput.picking
                                         opacity: live ? 1 : 0
+                                    }
+                                    Item {
+                                        anchors.fill: monitor
                                         Repeater {
-                                            model: monitor.live && cameraInput.active && cameraInput.tracking ? cameraInput.boxes : []
-                                            Rectangle {
+                                            model: (cameraInput.picking ? selectionMonitor.live : monitor.live) &&
+                                                   cameraInput.active && cameraInput.tracking ? cameraInput.boxes : []
+                                            AbstractButton {
+                                                id: candidate
                                                 required property var modelData
+                                                Accessible.name: "Lock person " + (modelData.personIndex + 1)
                                                 x: modelData.x * monitor.width
                                                 y: modelData.y * monitor.height
                                                 width: modelData.w * monitor.width
                                                 height: modelData.h * monitor.height
-                                                color: "transparent"
-                                                border.width: modelData.current ? 3 : 2
-                                                border.color: modelData.current ? studio.mint : studio.amber
-                                                radius: 5
-                                                MouseArea {
-                                                    anchors.fill: parent
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: cameraInput.lockPerson(parent.modelData.sourceX, parent.modelData.sourceY)
+                                                hoverEnabled: true
+                                                onClicked: cameraInput.lockPerson(modelData.personFrame, modelData.personIndex)
+                                                background: Rectangle {
+                                                    color: candidate.hovered || candidate.visualFocus ? "#3258e1ae" : "transparent"
+                                                    border.width: candidate.modelData.current || candidate.hovered || candidate.visualFocus ? 3 : 2
+                                                    border.color: candidate.modelData.current ? studio.mint : studio.amber
+                                                    radius: 5
+                                                }
+                                                Copy {
+                                                    visible: cameraInput.picking && candidate.width > 27 && candidate.height > 22
+                                                    text: candidate.modelData.personIndex + 1
+                                                    color: studio.amber
+                                                    x: 5
+                                                    y: 3
+                                                    font.weight: Font.DemiBold
+                                                    style: Text.Outline
+                                                    styleColor: studio.canvas
                                                 }
                                             }
                                         }
@@ -339,7 +362,7 @@ Window {
                                     ColumnLayout {
                                         anchors.centerIn: parent
                                         width: Math.min(parent.width - 32, 310)
-                                        visible: !monitor.live
+                                        visible: cameraInput.picking ? !selectionMonitor.live : !monitor.live
                                         spacing: 8
                                         Image {
                                             Layout.alignment: Qt.AlignHCenter
@@ -351,12 +374,15 @@ Window {
                                         Heading {
                                             Layout.fillWidth: true
                                             horizontalAlignment: Text.AlignHCenter
-                                            text: cameraInput.active ? "Waiting for camera" : "No video input"
+                                            text: cameraInput.picking ? "Opening full-frame preview"
+                                                  : cameraInput.active ? "Waiting for camera" : "No video input"
                                         }
                                         Detail {
                                             Layout.fillWidth: true
                                             horizontalAlignment: Text.AlignHCenter
-                                            text: cameraInput.active ? cameraInput.status : "Choose a camera in Input or start the test pattern."
+                                            text: cameraInput.picking ? "" : cameraInput.active ? cameraInput.status
+                                                  : "Choose a camera in Input or start the test pattern."
+                                            visible: text.length > 0
                                         }
                                     }
                                 }
@@ -499,12 +525,23 @@ Window {
                                 Layout.topMargin: 3
                                 Detail {
                                     Layout.fillWidth: true
-                                    text: cameraInput.active && cameraInput.trackingStatus.length
-                                          ? cameraInput.trackingStatus : "Click a person’s box to lock on."
+                                    text: cameraInput.pickerNotice || (cameraInput.picking ? "Click the person you want to follow."
+                                          : cameraInput.active && cameraInput.trackingStatus.length
+                                          ? cameraInput.trackingStatus : "Lock onto one person in a group.")
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Action {
+                                    text: cameraInput.picking ? "Cancel"
+                                          : cameraInput.subjectLocked ? "Change subject" : "Select subject"
+                                    primary: !cameraInput.picking
+                                    enabled: monitor.live && cameraInput.active && cameraInput.tracking
+                                    onClicked: cameraInput.picking = !cameraInput.picking
                                 }
                                 Action {
-                                    text: "Auto select"
-                                    enabled: cameraInput.active && cameraInput.tracking
+                                    text: "Unlock subject"
+                                    visible: cameraInput.subjectLocked && !cameraInput.picking
                                     onClicked: cameraInput.resetSubject()
                                 }
                             }

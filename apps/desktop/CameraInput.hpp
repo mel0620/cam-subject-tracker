@@ -26,6 +26,10 @@ class CameraInput final : public QObject {
     Q_PROPERTY(double appliedZoom READ appliedZoom NOTIFY trackingChanged)
     Q_PROPERTY(QString trackingStatus READ trackingStatus NOTIFY trackingChanged)
     Q_PROPERTY(QVariantList boxes READ boxes NOTIFY trackingChanged)
+    Q_PROPERTY(bool picking READ picking WRITE setPicking NOTIFY trackingChanged)
+    Q_PROPERTY(bool pickerReady READ pickerReady NOTIFY trackingChanged)
+    Q_PROPERTY(bool subjectLocked READ subjectLocked NOTIFY trackingChanged)
+    Q_PROPERTY(QString pickerNotice READ pickerNotice NOTIFY trackingChanged)
 public:
     enum class Startup { Normal, Disabled, Temporary };
     explicit CameraInput(Startup startup,QObject* parent=nullptr);
@@ -45,12 +49,17 @@ public:
     double appliedZoom() const { return appliedZoom_; }
     QString trackingStatus() const { return trackingStatus_; }
     QVariantList boxes() const { return boxes_; }
+    bool picking() const { return picking_; }
+    bool pickerReady() const { return pickerReady_; }
+    bool subjectLocked() const { return subjectLocked_; }
+    QString pickerNotice() const { return pickerNotice_; }
     void setAutomatic(bool enabled);
     void setTracking(bool enabled);
     void setMaxZoom(double zoom);
     void setMovementThreshold(double threshold);
     void setCenterSubject(bool enabled);
-    Q_INVOKABLE void lockPerson(double x, double y);
+    void setPicking(bool enabled);
+    Q_INVOKABLE void lockPerson(int frame, int index);
     Q_INVOKABLE void resetSubject();
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void selectCamera(const QString& link);
@@ -82,10 +91,11 @@ private:
     int attempts_{};
     QTemporaryDir controls_;
     bool tracking_{true};
-    double maxZoom_{1.65}, appliedZoom_{1}, lockX_{-1}, lockY_{-1};
+    double maxZoom_{1.65}, appliedZoom_{1};
     double movementThreshold_{1.0};
     bool centerSubject_{};
-    int revision_{}, selection_{};
-    QString trackingStatus_;
+    int revision_{}, selection_{}, personFrame_{-1}, personIndex_{-1};
+    bool picking_{}, pickerReady_{}, subjectLocked_{}, selectionPending_{};
+    QString trackingStatus_, pickerNotice_;
     QVariantList boxes_;
 };

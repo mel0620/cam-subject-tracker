@@ -89,12 +89,35 @@ public:
                 return intersection/(area(detection.box)+area(person.box)-intersection)>0.42 ||
                        intersection/smaller>0.70;
             });
-            if (!duplicate) people.push_back(detection);
+            if (!duplicate) {
+                auto person = detection;
+                person.clothing = clothingColors(image, person.box);
+                people.push_back(std::move(person));
+            }
             if (people.size()==8) break;
         }
         return people;
     }
 private:
+    static ClothingColors clothingColors(const QImage& image, QRectF box) {
+        ClothingColors colors{};
+        constexpr int samples = 12;
+        // Sample the middle of the torso. Hands, faces and the outer edges of
+        // a box contribute little useful information during an occlusion.
+        for (int y=0; y<samples; ++y) {
+            const int row = std::clamp(int(image.height() * (box.y() + box.height() * (0.24 + 0.34*y/samples))),
+                                       0, image.height()-1);
+            const auto* pixels = reinterpret_cast<const QRgb*>(image.constScanLine(row));
+            for (int x=0; x<samples; ++x) {
+                const int col = std::clamp(int(image.width() * (box.x() + box.width() * (0.28 + 0.44*x/samples))),
+                                           0, image.width()-1);
+                const auto pixel = pixels[col];
+                const int bin = (qRed(pixel)/64)*16 + (qGreen(pixel)/64)*4 + qBlue(pixel)/64;
+                colors[bin] += 1.f/(samples*samples);
+            }
+        }
+        return colors;
+    }
     static Ort::SessionOptions options() {
         Ort::SessionOptions value;
         value.SetIntraOpNumThreads(2);

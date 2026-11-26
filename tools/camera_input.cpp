@@ -41,6 +41,36 @@ struct MediaSource {
     ComPtr<IMFMediaSource> value;
     ~MediaSource() { if (value) value->Shutdown(); }
 };
+class PickerPreview {
+public:
+    explicit PickerPreview(QString channel) : channel_(std::move(channel)) {}
+    void send(const QImage& source, bool selecting) {
+        if (!selecting) {
+            if (publisher_) {
+                publisher_.reset();
+                cst::Frame{}.swap(frame_);
+            }
+            return;
+        }
+        if (channel_.isEmpty()) return;
+        if (!publisher_) {
+            try {
+                publisher_ = std::make_unique<cst::Publisher>((channel_+".selection").toStdWString());
+                frame_.resize(cst::Pixels);
+            } catch (const std::exception&) {
+                publisher_.reset();
+                return;
+            }
+        }
+        QImage preview(reinterpret_cast<uchar*>(frame_.data()),cst::Width,cst::Height,QImage::Format_RGB32);
+        cst::renderCameraFrame(source,QRectF(QPointF(0,0),QSizeF(source.size())),preview);
+        publisher_->publish(frame_);
+    }
+private:
+    QString channel_;
+    std::unique_ptr<cst::Publisher> publisher_;
+    cst::Frame frame_;
+};
 std::optional<DEVINST> videoDeviceNode(const QString& link) {
     WCHAR instance[MAX_DEVICE_ID_LEN]{};
     ULONG bytes=sizeof(instance); DEVPROPTYPE type{};
@@ -77,18 +107,21 @@ void run(const QStringList& args) {
         send({{"audio",audio}});
         return;
     }
-    if (args.value(1)=="--track-image") {
+    const bool testPicker = args.value(1)=="--pick-image";
+    if (testPicker || args.value(1)=="--track-image") {
         const QImage image(args.value(2));
         if (image.isNull()) throw std::runtime_error("Cannot load tracking test image");
         cst::CameraTracking tracking(args.value(3));
-        const auto limit=cst::TrackingClock::now()+std::chrono::seconds(5);
+        const auto limit=cst::TrackingClock::now()+std::chrono::seconds(testPicker ? 15 : 5);
         const auto channel=args.value(5);
         std::unique_ptr<cst::Publisher> publisher;
         if (!channel.isEmpty()) publisher=std::make_unique<cst::Publisher>(channel.toStdWString());
+        PickerPreview picker(channel);
         cst::Frame frame(cst::Pixels);
         QImage output(reinterpret_cast<uchar*>(frame.data()),cst::Width,cst::Height,QImage::Format_RGB32);
         QJsonObject report;
         bool confirmed=false;
+        unsigned renderCount{};
         for (;;) {
             auto crop=tracking.process(image);
             report=tracking.report(crop,image.size(),QSize(cst::Width,cst::Height));
@@ -97,6 +130,15 @@ void run(const QStringList& args) {
             if (!report["trackingError"].toString().isEmpty()) break;
             cst::renderCameraFrame(image,crop,output);
             if (publisher) publisher->publish(frame);
+            if (testPicker) {
+                if (renderCount++%5==0) {
+                    picker.send(image,tracking.picking());
+                    send(report);
+                }
+                if (cst::TrackingClock::now()>=limit) return;
+                std::this_thread::sleep_for(std::chrono::milliseconds(33));
+                continue;
+            }
             if (!confirmed && report["zoom"].toDouble()>1.35) {
                 if (!args.value(4).isEmpty() && !output.mirrored(false,true).save(args[4]))
                     throw std::runtime_error("Cannot save test output");
@@ -183,6 +225,7 @@ void run(const QStringList& args) {
     if (!stride) check(MFGetStrideForBitmapInfoHeader(MFVideoFormat_RGB32.Data1,w,&stride),"Get RGB stride");
     cst::Publisher output(args[3].toStdWString());
     cst::Frame frame(cst::Pixels);
+    PickerPreview picker(args[3]);
     QImage top(w,h,QImage::Format_RGB32);
     cst::CameraTracking tracking(args.value(7));
     unsigned frames{};
@@ -217,6 +260,8 @@ void run(const QStringList& args) {
             cst::renderCameraFrame(top,crop,dib);
         }
         if (++frames>=3 && output.publish(frame) && (frames==3 || frames%5==0)) {
+            // This separate channel is read by the local picker only.
+            picker.send(top,tracking.picking());
             auto report=tracking.report(crop,top.size(),QSize(cst::Width,cst::Height));
             report["frames"]=int(frames);
             report["timestamp"]=double(timestamp);

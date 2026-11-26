@@ -6,10 +6,12 @@
 #include <memory>
 #include <optional>
 #include <vector>
+#include <array>
 
 namespace cst {
 using TrackingClock = std::chrono::steady_clock;
-struct Detection { QRectF box; float confidence; };
+using ClothingColors = std::array<float,64>;
+struct Detection { QRectF box; float confidence; std::optional<ClothingColors> clothing; };
 struct TrackingResult {
     TrackingClock::time_point time{};
     std::vector<Detection> people;
@@ -29,7 +31,8 @@ private:
 
 class Framing {
 public:
-    void update(const TrackingResult& result, std::optional<QPointF> lock);
+    void update(const TrackingResult& result);
+    void lock(const Detection& detection, TrackingClock::time_point time);
     void reset();
     QRectF crop(QSize source, double zoom, bool enabled, TrackingClock::time_point now,
                 double movementThreshold = 1.0, bool centerSubject = false);
@@ -46,6 +49,9 @@ private:
                     std::chrono::milliseconds hold);
     };
     QRectF person_;
+    QRectF reacquiring_;
+    TrackingClock::time_point reacquireSince_{};
+    std::optional<ClothingColors> lockedClothing_;
     QRectF panReference_, tiltReference_;
     TrackingClock::time_point lastSeen_{}, lastFrame_{}, lastGoalUpdate_{};
     double x_ = 0.5, y_ = 0.5, scale_ = 1;

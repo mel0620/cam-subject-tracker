@@ -23,17 +23,29 @@ void CameraTracking::readControls() {
     if (revision==revision_) return;
     revision_=revision;
     const bool enabled = data["enabled"].toBool();
-    if (!enabled && enabled_) { framing_.reset(); result_.reset(); click_.reset(); }
+    if (!enabled && enabled_) { framing_.reset(); result_.reset(); snapshots_.clear(); }
     enabled_=enabled;
     zoom_=std::clamp(data["zoom"].toDouble(1.65),1.0,2.0);
     movementThreshold_=std::clamp(data["movementThreshold"].toDouble(1.0),0.65,1.40);
     centerSubject_=data["centerSubject"].toBool();
+    picking_=enabled && data["picking"].toBool();
     const int selection = data["selection"].toInt(-1);
     if (selection==selection_) return;
     selection_=selection;
-    const auto x=data["x"].toDouble(-1), y=data["y"].toDouble(-1);
-    if (x>=0 && x<=1 && y>=0 && y<=1) click_=QPointF(x,y);
-    else { click_.reset(); framing_.reset(); }
+    selectionAccepted_=false;
+    const int frame=data["personFrame"].toInt(-1);
+    const int index=data["personIndex"].toInt(-1);
+    if (frame<0 || index<0) { framing_.reset(); return; }
+    if (!enabled) return;
+    const auto selected=std::find_if(snapshots_.begin(),snapshots_.end(),[frame](const auto& snapshot) {
+        return snapshot.frame==frame;
+    });
+    const auto now=TrackingClock::now();
+    if (selected!=snapshots_.end() && now-selected->time<std::chrono::milliseconds(1350) &&
+        static_cast<size_t>(index)<selected->people.size()) {
+        framing_.lock(selected->people[index],now);
+        selectionAccepted_=true;
+    }
 }
 QRectF CameraTracking::process(const QImage& source) {
     const auto now=TrackingClock::now();
@@ -49,32 +61,33 @@ QRectF CameraTracking::process(const QImage& source) {
         if (auto fresh=detector_->take()) {
             if (!fresh->error.isEmpty()) error_=fresh->error;
             result_=std::move(*fresh);
-            framing_.update(*result_,std::nullopt);
+            framing_.update(*result_);
+            snapshots_.push_back({++selectionFrame_,result_->time,result_->people});
+            if (snapshots_.size()>12) snapshots_.pop_front();
         }
-        if (click_ && result_ && now-result_->time<std::chrono::milliseconds(800))
-            framing_.update(*result_,click_);
-        click_.reset();
     }
     return framing_.crop(source.size(),zoom_,enabled_,now,movementThreshold_,centerSubject_);
 }
 QJsonObject CameraTracking::report(const QRectF& crop, QSize source, QSize output) const {
     const auto now=TrackingClock::now();
-    const auto target = fit(crop.size(), output);
+    const QRectF visible = picking_ ? QRectF(QPointF(0,0),QSizeF(source)) : crop;
+    const auto target = fit(visible.size(), output);
     const auto chosen = framing_.target();
     const bool following = framing_.hasTarget(now);
     QJsonArray boxes;
     if (enabled_ && error_.isEmpty() && result_ && now-result_->time<std::chrono::milliseconds(800)) {
-        for (const auto& detection : result_->people) {
+        for (size_t i=0; i<result_->people.size(); ++i) {
+            const auto& detection = result_->people[i];
             auto box=detection.box;
             QRectF raw(box.x()*source.width(),box.y()*source.height(),box.width()*source.width(),box.height()*source.height());
-            const auto clipped=raw.intersected(crop);
+            const auto clipped=raw.intersected(visible);
             if (clipped.isEmpty()) continue;
             boxes.append(QJsonObject{
-                {"x",(target.x()+(clipped.x()-crop.x())/crop.width()*target.width())/output.width()},
-                {"y",(target.y()+(clipped.y()-crop.y())/crop.height()*target.height())/output.height()},
-                {"w",clipped.width()/crop.width()*target.width()/output.width()},
-                {"h",clipped.height()/crop.height()*target.height()/output.height()},
-                {"sourceX",box.center().x()}, {"sourceY",box.center().y()},
+                {"x",(target.x()+(clipped.x()-visible.x())/visible.width()*target.width())/output.width()},
+                {"y",(target.y()+(clipped.y()-visible.y())/visible.height()*target.height())/output.height()},
+                {"w",clipped.width()/visible.width()*target.width()/output.width()},
+                {"h",clipped.height()/visible.height()*target.height()/output.height()},
+                {"personFrame",selectionFrame_},{"personIndex",static_cast<int>(i)},
                 {"current",following && box==chosen}
             });
         }
@@ -84,10 +97,12 @@ QJsonObject CameraTracking::report(const QRectF& crop, QSize source, QSize outpu
     else if (!error_.isEmpty()) status="Detector unavailable · wide shot";
     else if (!result_) status="Starting person detection";
     else if (following) status=framing_.manual() ? "Subject locked" : "Following person";
-    else if (framing_.manual()) status="Subject lost · select a person";
+    else if (framing_.manual()) status="Locked subject out of view";
     else if (boxes.size()>1) status="Select a person in the preview";
     else status="Looking for a person";
-    return {{"trackingStatus",status},{"trackingError",enabled_ ? error_ : QString{}},{"boxes",boxes},{"zoom",source.width()/crop.width()}};
+    return {{"trackingStatus",status},{"trackingError",enabled_ ? error_ : QString{}},{"boxes",boxes},
+            {"zoom",source.width()/crop.width()},{"picking",picking_},{"subjectLocked",framing_.manual()},
+            {"selection",selection_},{"selectionAccepted",selectionAccepted_}};
 }
 void renderCameraFrame(const QImage& source, QRectF crop, QImage& target) {
     const auto destination=fit(crop.size(),target.size());

@@ -126,14 +126,16 @@ void CameraInput::writeControls() {
     if (!file.open(QIODevice::WriteOnly)) return;
     file.write(QJsonDocument(QJsonObject{{"revision",++revision_},{"selection",selection_},
         {"enabled",tracking_},{"zoom",maxZoom_},{"movementThreshold",movementThreshold_},{"centerSubject",centerSubject_},
-        {"x",lockX_},{"y",lockY_}}).toJson(QJsonDocument::Compact));
+        {"picking",picking_},{"personFrame",personFrame_},{"personIndex",personIndex_}}).toJson(QJsonDocument::Compact));
     file.commit();
 }
 void CameraInput::clearTracking() {
     boxes_.clear();
     appliedZoom_=1;
     trackingStatus_.clear();
-    lockX_=lockY_=-1;
+    picking_=pickerReady_=subjectLocked_=selectionPending_=false;
+    pickerNotice_.clear();
+    personFrame_=personIndex_=-1;
     ++selection_;
     emit trackingChanged();
 }
@@ -159,13 +161,24 @@ void CameraInput::setCenterSubject(bool enabled) {
     save();
     emit trackingChanged();
 }
-void CameraInput::lockPerson(double x, double y) {
-    if (!worker_ || !tracking_ || !live_) return;
-    lockX_=x; lockY_=y; ++selection_;
+void CameraInput::setPicking(bool enabled) {
+    if (picking_==enabled || (enabled && (!worker_ || !tracking_ || !live_))) return;
+    picking_=enabled;
+    boxes_.clear();
+    pickerNotice_.clear();
+    writeControls();
+    emit trackingChanged();
+}
+void CameraInput::lockPerson(int frame, int index) {
+    if (!worker_ || !tracking_ || !live_ || picking_!=pickerReady_) return;
+    personFrame_=frame; personIndex_=index; ++selection_;
+    selectionPending_=true;
     writeControls();
 }
 void CameraInput::resetSubject() {
-    lockX_=lockY_=-1; ++selection_;
+    personFrame_=personIndex_=-1; ++selection_;
+    selectionPending_=false;
+    pickerNotice_.clear();
     writeControls();
 }
 void CameraInput::selectCamera(const QString& link) {
@@ -212,7 +225,18 @@ void CameraInput::start() {
             if (o.contains("frames")) {
                 health_.restart(); attempts_=0;
                 if (!live_) { live_=true; status_="Camera live"; emit changed(); }
-                boxes_=o["boxes"].toArray().toVariantList();
+                pickerReady_=o["picking"].toBool();
+                boxes_=picking_==pickerReady_ ? o["boxes"].toArray().toVariantList() : QVariantList{};
+                subjectLocked_=o["subjectLocked"].toBool();
+                if (selectionPending_ && o["selection"].toInt(-1)==selection_) {
+                    selectionPending_=false;
+                    if (o["selectionAccepted"].toBool()) {
+                        pickerNotice_.clear();
+                        setPicking(false);
+                    } else {
+                        pickerNotice_="Selection expired. Choose the person again.";
+                    }
+                }
                 appliedZoom_=o["zoom"].toDouble(1);
                 trackingStatus_=o["trackingStatus"].toString();
                 emit trackingChanged();

@@ -12,7 +12,7 @@ TEST(Framing, SinglePersonDrivesSmoothBoundedPanAndReturnsWide) {
     QRectF crop;
     for (int i=1; i<=100; ++i) {
         const auto time = start + 33ms*i;
-        framing.update({time,{{QRectF(0.76,0.20,0.14,0.50),0.95f}},{}},std::nullopt);
+        framing.update({time,{{QRectF(0.76,0.20,0.14,0.50),0.95f}},{}});
         crop = framing.crop(source,1.65,true,time);
         EXPECT_TRUE(wide.contains(crop));
     }
@@ -33,7 +33,7 @@ TEST(Framing, HoldsTheShotThroughHandGestures) {
     const QRectF standing(0.39,0.23,0.22,0.48);
     const auto sample = [&](int i, QRectF box) {
         const auto time = start + i*33ms;
-        if (i%4 == 0) framing.update({time,{{box,0.95f}},{}},std::nullopt);
+        if (i%4 == 0) framing.update({time,{{box,0.95f}},{}});
         return framing.crop(source,1.65,true,time);
     };
     QRectF settled;
@@ -61,7 +61,7 @@ TEST(Framing, ReframesSustainedWalkingWithLimitedSpeed) {
         const auto time=start+i*33ms;
         const double progress=std::clamp((i-220)/85.0,0.0,1.0);
         const QRectF body(0.37+progress*0.23,0.25-progress*0.10,0.19,0.43+progress*0.32);
-        if (i%4==0) framing.update({time,{{body,0.95f}},{}},std::nullopt);
+        if (i%4==0) framing.update({time,{{body,0.95f}},{}});
         const auto crop=framing.crop(source,1.65,true,time);
         if (i==219) settledX=crop.center().x();
         if (i>220) {
@@ -84,8 +84,8 @@ TEST(Framing, HighThresholdHoldsOnSmallChangesInStance) {
         const QRectF box(i<220 ? 0.39 : 0.455,0.23,0.22,0.48);
         if (i%4 == 0) {
             const cst::TrackingResult sample{time,{{box,0.95f}},{}};
-            low.update(sample,std::nullopt);
-            high.update(sample,std::nullopt);
+            low.update(sample);
+            high.update(sample);
         }
         lowCrop = low.crop(source,1.65,true,time,0.65);
         highCrop = high.crop(source,1.65,true,time,1.40);
@@ -103,7 +103,8 @@ TEST(Framing, CenterSubjectRecentersTheLockedPersonSmoothly) {
         const auto time = start + i*33ms;
         if (i%4 == 0) {
             const cst::TrackingResult sample{time,{person},{}};
-            framing.update(sample,i==0 ? std::optional{person.box.center()} : std::nullopt);
+            if (i==0) framing.lock(person,time);
+            else framing.update(sample);
         }
         const auto crop = framing.crop(source,1.65,true,time,1.0,i>=220);
         if (i==219) original=crop;
@@ -127,7 +128,7 @@ TEST(Framing, CenterSubjectRespectsTheSourceEdges) {
     QRectF crop;
     for (int i=0; i<240; ++i) {
         const auto time = start + i*33ms;
-        if (i%4 == 0) framing.update({time,{person},{}},std::nullopt);
+        if (i%4 == 0) framing.update({time,{person},{}});
         crop = framing.crop(source,2.0,true,time,1.0,true);
         EXPECT_TRUE(fullFrame.contains(crop));
     }
@@ -139,15 +140,51 @@ TEST(Framing, ManualLockDoesNotTransferToAnotherPerson) {
     const cst::Detection left{{0.15,0.20,0.17,0.48},0.89f};
     const cst::Detection right{{0.68,0.20,0.17,0.48},0.98f};
     cst::Framing framing;
-    framing.update({start,{left,right},{}},std::nullopt);
+    framing.update({start,{left,right},{}});
     EXPECT_TRUE(framing.target().isEmpty());
-    framing.update({start,{left,right},{}},left.box.center());
+    framing.lock(left,start);
     EXPECT_EQ(framing.target(),left.box);
     EXPECT_TRUE(framing.manual());
-    framing.update({start+200ms,{right},{}},std::nullopt);
+    framing.update({start+200ms,{right},{}});
     EXPECT_EQ(framing.target(),left.box);
-    framing.update({start+3s,{right},{}},std::nullopt);
+    framing.update({start+3s,{right},{}});
     EXPECT_FALSE(framing.hasTarget(start+3s));
     EXPECT_EQ(framing.target(),left.box);
+}
+TEST(Framing, LockedSubjectCanReappearAmongPeopleWithoutTakingOverAnotherTrack) {
+    const auto start = cst::TrackingClock::now();
+    cst::ClothingColors blue{}, orange{};
+    blue[3]=1;
+    orange[52]=1;
+    const cst::Detection locked{{0.35,0.20,0.18,0.45},0.8f,blue};
+    const cst::Detection occluder{locked.box,0.98f,orange};
+    const cst::Detection reappeared{{0.46,0.20,0.18,0.45},0.8f,blue};
+    cst::Framing framing;
+    framing.lock(locked,start);
+    framing.update({start+200ms,{occluder},{}});
+    EXPECT_EQ(framing.target(),locked.box);
+    EXPECT_FALSE(framing.hasTarget(start+900ms));
+    framing.update({start+1000ms,{occluder,reappeared},{}});
+    EXPECT_FALSE(framing.hasTarget(start+1000ms));
+    framing.update({start+1250ms,{occluder,reappeared},{}});
+    EXPECT_FALSE(framing.hasTarget(start+1250ms));
+    framing.update({start+1400ms,{occluder,reappeared},{}});
+    EXPECT_TRUE(framing.hasTarget(start+1400ms));
+    EXPECT_EQ(framing.target(),reappeared.box);
+}
+TEST(Framing, AmbiguousReappearanceKeepsTheOriginalLockLost) {
+    const auto start = cst::TrackingClock::now();
+    cst::ClothingColors clothes{};
+    clothes.front()=1;
+    const cst::Detection locked{{0.41,0.20,0.16,0.45},0.85f,clothes};
+    const cst::Detection left{{0.31,0.20,0.16,0.45},0.95f,clothes};
+    const cst::Detection right{{0.51,0.20,0.16,0.45},0.95f,clothes};
+    cst::Framing framing;
+    framing.lock(locked,start);
+    framing.update({start+1s,{left,right},{}});
+    framing.update({start+2s,{left,right},{}});
+    EXPECT_FALSE(framing.hasTarget(start+2s));
+    EXPECT_TRUE(framing.manual());
+    EXPECT_EQ(framing.target(),locked.box);
 }
 }

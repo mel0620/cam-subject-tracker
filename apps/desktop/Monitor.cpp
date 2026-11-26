@@ -29,6 +29,18 @@ Monitor::~Monitor() {
     producer_.request_stop();
     if (producer_.joinable()) producer_.join();
 }
+void Monitor::setSelectionPreview(bool value) {
+    if (value==selectionPreview_) return;
+    selectionPreview_=value;
+    reader_.reset();
+    live_=false;
+    cst::standby(frame_);
+    const auto source=selectionPreview_ ? channel_+L".selection" : channel_;
+    try { reader_=std::make_unique<cst::Reader>(source); }
+    catch (const std::exception& e) { message_=QString::fromLocal8Bit(e.what()); }
+    update();
+    emit statusChanged();
+}
 void Monitor::togglePattern() {
     message_.clear();
     if (publishing()) { producer_.request_stop(); }
@@ -50,6 +62,10 @@ void Monitor::togglePattern() {
     emit statusChanged();
 }
 void Monitor::refresh() {
+    if (selectionPreview_ && !isVisible()) {
+        if (live_) { live_=false; emit statusChanged(); }
+        return;
+    }
     cst::FrameInfo info{};
     auto result = reader_ ? reader_->read(frame_, info) : cst::ReadResult::unavailable;
     if (result == cst::ReadResult::busy) return;
@@ -57,12 +73,12 @@ void Monitor::refresh() {
     if (live != live_) {
         live_ = live;
         if (!live_) cst::standby(frame_);
-        log(live_ ? "signal_live" : "signal_standby");
+        if (!selectionPreview_) log(live_ ? "signal_live" : "signal_standby");
         emit statusChanged();
         update();
     }
     if (live_) update();
-    if (++poll_ == 16) {
+    if (!selectionPreview_ && ++poll_ == 16) {
         poll_ = 0;
         bool value = installed();
         if (value != registered_) { registered_ = value; emit statusChanged(); }

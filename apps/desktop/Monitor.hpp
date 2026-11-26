@@ -10,6 +10,7 @@ class Monitor : public QQuickPaintedItem {
     Q_PROPERTY(bool publishing READ publishing NOTIFY statusChanged)
     Q_PROPERTY(QString message READ message NOTIFY statusChanged)
     Q_PROPERTY(bool registered READ registered NOTIFY statusChanged)
+    Q_PROPERTY(bool selectionPreview READ selectionPreview WRITE setSelectionPreview NOTIFY statusChanged)
 public:
     explicit Monitor(QQuickItem *parent = nullptr);
     ~Monitor() override;
@@ -17,6 +18,8 @@ public:
     bool registered() const { return registered_; }
     bool publishing() const { return publishing_; }
     QString message() const { return message_; }
+    bool selectionPreview() const { return selectionPreview_; }
+    void setSelectionPreview(bool value);
     Q_INVOKABLE void togglePattern();
     void paint(QPainter *painter) override;
 signals:
@@ -32,4 +35,5 @@ private:
     std::wstring channel_;
     QString message_;
     int poll_{};
+    bool selectionPreview_{};
 };

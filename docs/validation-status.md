@@ -34,6 +34,10 @@ All 15 native tests passed. Enabling Center subject moved the crop toward the lo
 
 All 15 native tests passed. OBS 33.0.1 received 264,000 audio sample frames from the Windows 11 laptop's Realtek microphone array during 5.5 seconds of 1080p30 virtual video. The audio peak registered above silence. The test used a synthetic video pattern and kept only audio statistics. The Pocket 4 and church HDMI capture-card audio endpoints still need a physical-device check.
 
+## Subject picker in build 0.4.2
+
+All 17 native tests passed. The two-person fixture exercised detection, selection of the right-hand person, reframing while both people stayed visible in the picker, and unlocking. The lock tests covered a distractor crossing the tracked location, confident reacquisition after occlusion and an ambiguous pair during reacquisition. A live crowded-stage test remains pending.
+
 The smoke and soak harnesses use OBS itself or its installed capture module. They use scoped per-user test registration when exercising a development build. Machine-wide deployment is exercised separately through the MSI lifecycle test. The repository includes a Windows CI job; its remote run status must be checked after pushing to a GitHub repository.
 
 ## Release gate

@@ -6,6 +6,16 @@ namespace cst {
 namespace {
 double distance(QPointF a, QPointF b) { return std::hypot(a.x()-b.x(), a.y()-b.y()); }
 double area(QRectF box) { return box.width()*box.height(); }
+double overlapRatio(QRectF a, QRectF b) {
+    const double overlap = area(a.intersected(b));
+    return overlap / (area(a) + area(b) - overlap);
+}
+double colorMatch(const std::optional<ClothingColors>& locked, const std::optional<ClothingColors>& candidate) {
+    if (!locked || !candidate) return 0;
+    double similarity = 0;
+    for (size_t i=0; i<locked->size(); ++i) similarity += std::min((*locked)[i],(*candidate)[i]);
+    return similarity;
+}
 constexpr auto Hold = std::chrono::milliseconds(750);
 constexpr auto ConfirmMovement = std::chrono::milliseconds(550);
 constexpr auto ConfirmZoom = std::chrono::milliseconds(1100);
@@ -52,35 +62,54 @@ void Framing::reset() {
     lastSeen_ = {};
     manual_ = false;
     goalsSeeded_ = false;
+    lockedClothing_.reset();
+    reacquiring_ = {};
 }
 bool Framing::hasTarget(TrackingClock::time_point now) const {
     return !person_.isEmpty() && now - lastSeen_ <= Hold;
 }
-void Framing::update(const TrackingResult& result, std::optional<QPointF> lock) {
+void Framing::lock(const Detection& detection, TrackingClock::time_point time) {
+    person_ = detection.box;
+    lastSeen_ = time;
+    lockedClothing_ = detection.clothing;
+    reacquiring_ = {};
+    manual_ = true;
+    goalsSeeded_ = false;
+}
+void Framing::update(const TrackingResult& result) {
     const Detection* best{};
     double score = -1;
     double second = -1;
-    if (lock) {
+    const auto age = result.time - lastSeen_;
+    const bool searching = manual_ && age > Hold;
+    if (!person_.isEmpty()) {
         for (const auto& detection : result.people) {
-            if (detection.box.contains(*lock) && (!best || area(detection.box) < area(best->box))) best = &detection;
-        }
-        if (!best) return;
-        manual_ = true;
-        goalsSeeded_ = false;
-    } else if (!person_.isEmpty()) {
-        const auto age = result.time - lastSeen_;
-        for (const auto& detection : result.people) {
-            const double overlap = area(person_.intersected(detection.box));
-            const double iou = overlap / (area(person_) + area(detection.box) - overlap);
+            const double iou = overlapRatio(person_, detection.box);
             const double movement = distance(detection.box.center(), person_.center());
-            // After a long occlusion, a different person standing nearby is ambiguous.
-            if (age > Hold || (iou < 0.12 && movement > 0.075)) continue;
-            const double rank = iou - movement;
+            const double similarity = colorMatch(lockedClothing_, detection.clothing);
+            if (searching) {
+                if (age > std::chrono::seconds(4) || similarity < 0.72 || movement > 0.20) continue;
+            } else if (age > Hold || (iou < 0.12 && movement > 0.075) ||
+                       (lockedClothing_ && similarity < 0.50)) {
+                continue;
+            }
+            // During reacquisition, color evidence matters more than which
+            // person happens to be closest to the last position.
+            const double rank = searching ? similarity - 0.4*movement : iou - movement + 0.8*similarity;
             if (rank > score) { second = score; score = rank; best = &detection; }
             else if (rank > second) second = rank;
         }
-        if (second > -1 && score - second < 0.13) return;
+        if (second > -1 && score - second < (searching ? 0.16 : 0.13)) best = nullptr;
         if (!best && !manual_ && age > std::chrono::seconds(3)) person_ = {};
+    }
+    if (searching) {
+        if (!best) { reacquiring_ = {}; return; }
+        if (reacquiring_.isEmpty() || overlapRatio(reacquiring_,best->box) < 0.35) {
+            reacquireSince_ = result.time;
+        }
+        reacquiring_ = best->box;
+        if (result.time - reacquireSince_ < std::chrono::milliseconds(300)) return;
+        reacquiring_ = {};
     }
     if (!best && person_.isEmpty() && !manual_ && result.people.size() == 1) best = &result.people.front();
     if (best) {

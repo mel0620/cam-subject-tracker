@@ -15,7 +15,7 @@ Keep **Cam Subject Tracker Camera** as your **Video Capture Device**. In the sam
 
 If you use the same input in **Settings → Audio**, disable that duplicate entry to avoid echo. If audio leads the picture, record a clap and set the measured difference as a positive **Sync Offset** for the camera audio in **Advanced Audio Properties**. [OBS audio source documentation](https://obsproject.com/kb/audio-sources)
 
-With **Auto track** enabled, the app follows a single detected person. If several people are visible, click the person’s box to lock onto them. Choose **Auto select** to release the lock or turn off **Auto track** for a full wide shot. Preview boxes stay in the app. OBS receives the framed video at 1920 × 1080.
+With **Auto track** enabled, the app follows a single detected person. For a group shot, choose **Select subject** and click the numbered box around the person you want to follow. The app shows the full source frame in the picker while OBS keeps its current shot. Choose **Change subject** to select someone else or **Unlock subject** to return to automatic selection. If the match becomes ambiguous, framing can return to wide while the lock is retained. Preview boxes stay in the app. OBS receives the framed video at 1920 × 1080.
 
 **Threshold Medium** holds a steady shot through small motions and brief gestures. Use **Threshold High** for a steadier podium shot or **Threshold Low** when you want the camera to follow smaller changes in position. Panning waits for sustained subject movement, and zooming waits longer for a sustained change in apparent subject height.
 
