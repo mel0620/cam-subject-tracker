@@ -31,15 +31,27 @@ class Framing {
 public:
     void update(const TrackingResult& result, std::optional<QPointF> lock);
     void reset();
-    QRectF crop(QSize source, double zoom, bool enabled, TrackingClock::time_point now);
+    QRectF crop(QSize source, double zoom, bool enabled, TrackingClock::time_point now,
+                double movementThreshold = 1.0);
     QRectF target() const { return person_; }
     bool hasTarget(TrackingClock::time_point now) const;
     bool manual() const { return manual_; }
 private:
+    struct Goal {
+        double value{};
+        int direction{};
+        TrackingClock::time_point since{};
+        void set(double next);
+        bool update(double next, double deadZone, TrackingClock::time_point now,
+                    std::chrono::milliseconds hold);
+    };
     QRectF person_;
-    TrackingClock::time_point lastSeen_{}, lastFrame_{};
-    QPointF center_{0.5, 0.5};
-    double scale_ = 1;
-    bool manual_{};
+    QRectF panReference_, tiltReference_;
+    TrackingClock::time_point lastSeen_{}, lastFrame_{}, lastGoalUpdate_{};
+    double x_ = 0.5, y_ = 0.5, scale_ = 1;
+    double panVelocity_{}, tiltVelocity_{}, zoomVelocity_{};
+    Goal pan_, tilt_, zoom_;
+    double previousZoom_{};
+    bool manual_{}, goalsSeeded_{};
 };
 }

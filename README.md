@@ -11,6 +11,8 @@ A native Windows x64 virtual camera for OBS. Select a physical camera in the Qt 
 
 With **Auto track** enabled, the app follows a single detected person. If several people are visible, click the person’s box to lock onto them. Choose **Auto select** to release the lock or turn off **Auto track** for a full wide shot. Preview boxes stay in the app. OBS receives the framed video at 1920 × 1080.
 
+**Threshold Medium** holds a steady shot through small motions and brief gestures. Use **Threshold High** for a steadier podium shot or **Threshold Low** when you want the camera to follow smaller changes in position. Panning waits for sustained subject movement, and zooming waits longer for a sustained change in apparent subject height.
+
 The deployment target is Windows 11 x64. Windows 10, the church Sony HDMI chain, and hardware-specific HDMI signal-loss behavior remain unverified.
 
 ## Build and package

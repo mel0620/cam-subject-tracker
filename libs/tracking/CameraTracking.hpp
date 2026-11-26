@@ -18,7 +18,7 @@ private:
     TrackingClock::time_point nextSample_{};
     int revision_=-1, selection_=-1;
     bool enabled_{};
-    double zoom_=1.65;
+    double zoom_=1.65, movementThreshold_=1.0;
 };
 void renderCameraFrame(const QImage& source, QRectF crop, QImage& target);
 }

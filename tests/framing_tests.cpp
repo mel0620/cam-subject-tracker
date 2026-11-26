@@ -10,7 +10,7 @@ TEST(Framing, SinglePersonDrivesSmoothBoundedPanAndReturnsWide) {
     auto wide = framing.crop(source,1.65,true,start);
     EXPECT_EQ(wide,QRectF(0,0,1920,1080));
     QRectF crop;
-    for (int i=1; i<=30; ++i) {
+    for (int i=1; i<=100; ++i) {
         const auto time = start + 33ms*i;
         framing.update({time,{{QRectF(0.76,0.20,0.14,0.50),0.95f}},{}},std::nullopt);
         crop = framing.crop(source,1.65,true,time);
@@ -19,12 +19,79 @@ TEST(Framing, SinglePersonDrivesSmoothBoundedPanAndReturnsWide) {
     EXPECT_GT(crop.center().x(),wide.center().x()+200);
     EXPECT_LT(crop.width(),1300);
     EXPECT_NEAR(crop.width()/crop.height(),16.0/9.0,0.001);
-    for (int i=31; i<155; ++i) {
+    for (int i=101; i<320; ++i) {
         crop = framing.crop(source,1.65,true,start+33ms*i);
         EXPECT_TRUE(wide.contains(crop));
     }
     EXPECT_NEAR(crop.width(),wide.width(),1.0);
-    EXPECT_EQ(framing.crop(source,1.65,false,start+6s),wide);
+    EXPECT_EQ(framing.crop(source,1.65,false,start+12s),wide);
+}
+TEST(Framing, HoldsTheShotThroughHandGestures) {
+    const auto start = cst::TrackingClock::now();
+    cst::Framing framing;
+    const QSize source(1920,1080);
+    const QRectF standing(0.39,0.23,0.22,0.48);
+    const auto sample = [&](int i, QRectF box) {
+        const auto time = start + i*33ms;
+        if (i%4 == 0) framing.update({time,{{box,0.95f}},{}},std::nullopt);
+        return framing.crop(source,1.65,true,time);
+    };
+    QRectF settled;
+    for (int i=0; i<240; ++i) settled = sample(i,standing);
+    // A hand extends sideways for over a second. It changes box width and center.
+    for (int i=240; i<284; ++i) {
+        const auto crop = sample(i,QRectF(0.39,0.23,0.40,0.48));
+        EXPECT_NEAR(crop.center().x(),settled.center().x(),1.0);
+        EXPECT_NEAR(crop.width(),settled.width(),1.0);
+    }
+    // A short overhead gesture makes the whole box taller.
+    for (int i=284; i<312; ++i) {
+        const auto crop = sample(i,QRectF(0.39,0.08,0.22,0.63));
+        EXPECT_NEAR(crop.center().y(),settled.center().y(),1.0);
+        EXPECT_NEAR(crop.width(),settled.width(),1.0);
+    }
+}
+TEST(Framing, ReframesSustainedWalkingWithLimitedSpeed) {
+    const auto start=cst::TrackingClock::now();
+    cst::Framing framing;
+    const QSize source(1920,1080);
+    QRectF previous;
+    double settledX{};
+    for (int i=0; i<375; ++i) {
+        const auto time=start+i*33ms;
+        const double progress=std::clamp((i-220)/85.0,0.0,1.0);
+        const QRectF body(0.37+progress*0.23,0.25-progress*0.10,0.19,0.43+progress*0.32);
+        if (i%4==0) framing.update({time,{{body,0.95f}},{}},std::nullopt);
+        const auto crop=framing.crop(source,1.65,true,time);
+        if (i==219) settledX=crop.center().x();
+        if (i>220) {
+            EXPECT_LE(std::abs((crop.width()-previous.width())/source.width()),0.17*0.033+1e-6);
+            EXPECT_LE(std::abs((crop.center().x()-previous.center().x())/source.width()),0.20*0.033+1e-6);
+        }
+        previous=crop;
+    }
+    // Zooming out as the subject approaches also constrains how far the crop can pan.
+    EXPECT_GT(previous.center().x(),settledX+190);
+    EXPECT_GT(previous.width(),1500);
+}
+TEST(Framing, HighThresholdHoldsOnSmallChangesInStance) {
+    const auto start = cst::TrackingClock::now();
+    cst::Framing low, high;
+    const QSize source(1920,1080);
+    QRectF lowCrop, highCrop;
+    for (int i=0; i<360; ++i) {
+        const auto time = start + i*33ms;
+        const QRectF box(i<220 ? 0.39 : 0.455,0.23,0.22,0.48);
+        if (i%4 == 0) {
+            const cst::TrackingResult sample{time,{{box,0.95f}},{}};
+            low.update(sample,std::nullopt);
+            high.update(sample,std::nullopt);
+        }
+        lowCrop = low.crop(source,1.65,true,time,0.65);
+        highCrop = high.crop(source,1.65,true,time,1.40);
+    }
+    EXPECT_NEAR(highCrop.center().x(),960.0,1.0);
+    EXPECT_GT(lowCrop.center().x(),1060.0);
 }
 TEST(Framing, ManualLockDoesNotTransferToAnotherPerson) {
     const auto start = cst::TrackingClock::now();

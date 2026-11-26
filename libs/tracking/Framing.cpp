@@ -7,11 +7,51 @@ namespace {
 double distance(QPointF a, QPointF b) { return std::hypot(a.x()-b.x(), a.y()-b.y()); }
 double area(QRectF box) { return box.width()*box.height(); }
 constexpr auto Hold = std::chrono::milliseconds(750);
+constexpr auto ConfirmMovement = std::chrono::milliseconds(550);
+constexpr auto ConfirmZoom = std::chrono::milliseconds(1100);
+
+double sharedMovement(double nearEdge, double farEdge) {
+    if (nearEdge > 0 && farEdge > 0) return std::min(nearEdge, farEdge);
+    if (nearEdge < 0 && farEdge < 0) return std::max(nearEdge, farEdge);
+    return 0;
+}
+
+void ease(double& value, double& velocity, double goal, double elapsed,
+          double response, double maxSpeed, double acceleration) {
+    const double error = goal - value;
+    const double requested = std::clamp(error / response, -maxSpeed, maxSpeed);
+    const double change = acceleration * elapsed;
+    velocity += std::clamp(requested - velocity, -change, change);
+    const double step = velocity * elapsed;
+    if (step * error >= 0 && std::abs(step) >= std::abs(error)) {
+        value = goal;
+        velocity = 0;
+    } else {
+        value += step;
+    }
+}
+}
+void Framing::Goal::set(double next) {
+    value = next;
+    direction = 0;
+}
+bool Framing::Goal::update(double next, double deadZone, TrackingClock::time_point now,
+                           std::chrono::milliseconds hold) {
+    const double delta = next - value;
+    const int nextDirection = delta > deadZone ? 1 : delta < -deadZone ? -1 : 0;
+    if (direction != nextDirection) {
+        direction = nextDirection;
+        since = now;
+    }
+    if (direction == 0 || now - since < hold) return false;
+    set(next);
+    return true;
 }
 void Framing::reset() {
     person_ = {};
     lastSeen_ = {};
     manual_ = false;
+    goalsSeeded_ = false;
 }
 bool Framing::hasTarget(TrackingClock::time_point now) const {
     return !person_.isEmpty() && now - lastSeen_ <= Hold;
@@ -26,6 +66,7 @@ void Framing::update(const TrackingResult& result, std::optional<QPointF> lock) 
         }
         if (!best) return;
         manual_ = true;
+        goalsSeeded_ = false;
     } else if (!person_.isEmpty()) {
         const auto age = result.time - lastSeen_;
         for (const auto& detection : result.people) {
@@ -47,27 +88,57 @@ void Framing::update(const TrackingResult& result, std::optional<QPointF> lock) 
         lastSeen_ = result.time;
     }
 }
-QRectF Framing::crop(QSize source, double zoom, bool enabled, TrackingClock::time_point now) {
+QRectF Framing::crop(QSize source, double zoom, bool enabled, TrackingClock::time_point now,
+                    double movementThreshold) {
     using Seconds = std::chrono::duration<double>;
     const double dt = std::clamp(Seconds(now - lastFrame_).count(), 0.001, 0.10);
     lastFrame_ = now;
     if (!enabled) {
-        center_ = {0.5, 0.5};
+        x_ = y_ = 0.5;
         scale_ = 1;
+        panVelocity_ = tiltVelocity_ = zoomVelocity_ = 0;
+        goalsSeeded_ = false;
         return {0, 0, double(source.width()), double(source.height())};
     }
-    QPointF desired(0.5, 0.5);
-    double scale = 1;
+    double desiredX = 0.5, desiredY = 0.5, desiredScale = 1;
     if (hasTarget(now)) {
-        desired = person_.center();
-        if (std::abs(desired.x() - center_.x()) < 0.025) desired.setX(center_.x());
-        if (std::abs(desired.y() - center_.y()) < 0.025) desired.setY(center_.y());
-        scale = std::clamp(std::max(person_.height() * 1.10, person_.width() * 1.35), 1.0 / zoom, 1.0);
+        const double subjectX = person_.center().x();
+        const double subjectY = person_.top() + person_.height() * 0.42;
+        // Hands often expand the detection sideways without the person getting closer.
+        const double subjectScale = std::clamp(person_.height() * 1.12, 1.0 / zoom, 1.0);
+        if (!goalsSeeded_) {
+            pan_.set(subjectX);
+            tilt_.set(subjectY);
+            zoom_.set(subjectScale);
+            panReference_ = tiltReference_ = person_;
+            goalsSeeded_ = true;
+        } else if (lastSeen_ != lastGoalUpdate_) {
+            // Reframe when the whole box shifts. A hand can move only one edge.
+            const double dx = sharedMovement(person_.left() - panReference_.left(),
+                                             person_.right() - panReference_.right());
+            const double dy = sharedMovement(person_.top() - tiltReference_.top(),
+                                             person_.bottom() - tiltReference_.bottom());
+            if (pan_.update(pan_.value + dx, 0.10 * scale_ * movementThreshold, lastSeen_, ConfirmMovement))
+                panReference_ = person_;
+            if (tilt_.update(tilt_.value + dy, 0.12 * scale_ * movementThreshold, lastSeen_, ConfirmMovement))
+                tiltReference_ = person_;
+            zoom_.update(subjectScale, 0.09 * movementThreshold, lastSeen_, ConfirmZoom);
+        }
+        if (zoom != previousZoom_) zoom_.set(subjectScale);
+        lastGoalUpdate_ = lastSeen_;
+        desiredX = pan_.value;
+        desiredY = tilt_.value;
+        desiredScale = zoom_.value;
+    } else {
+        goalsSeeded_ = false;
     }
-    center_ += (desired - center_) * (1 - std::exp(-dt / 0.24));
-    scale_ += (scale - scale_) * (1 - std::exp(-dt / 0.38));
-    const auto limit = [this](double v) { return std::clamp(v - scale_/2, 0.0, 1.0 - scale_); };
-    return {limit(center_.x()) * source.width(), limit(center_.y()) * source.height(),
-            scale_ * source.width(), scale_ * source.height()};
+    previousZoom_ = zoom;
+    ease(x_, panVelocity_, desiredX, dt, 0.56, 0.20, 0.45);
+    ease(y_, tiltVelocity_, desiredY, dt, 0.65, 0.14, 0.35);
+    ease(scale_, zoomVelocity_, desiredScale, dt, 0.76, 0.17, 0.32);
+    const double scale = std::clamp(scale_, 0.5, 1.0);
+    const auto limit = [scale](double center) { return std::clamp(center - scale/2, 0.0, 1.0 - scale); };
+    return {limit(x_) * source.width(), limit(y_) * source.height(),
+            scale * source.width(), scale * source.height()};
 }
 }

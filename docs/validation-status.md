@@ -22,6 +22,10 @@ Windows 11 validation on 2026-11-26 covers the 0.1.0 virtual-camera foundation a
 
 All 10 native tests passed, including smoothing, crop bounds, wide-view fallback, and manual lock when another person remains in frame. The detector and crop renderer ran on a 1280 × 720 validation image with an off-center person. The isolated OBS 33.0.1 source received the reframed pixels at 30.0 fps while the crop reached 1.35× and moved right. The validation image used the public-domain NASA astronaut photograph distributed by scikit-image. [Image attribution](https://scikit-image.org/docs/0.20.x/api/skimage.data.html#skimage.data.astronaut)
 
+## Framing build 0.3.1
+
+All 13 native tests passed. In simulated 1080p framing, the crop changed by less than one pixel through a sustained sideways hand extension and a brief overhead gesture. Sustained walking triggered a gradual pan and zoom adjustment within the configured speed limits. The High setting held steady during a stance shift that triggered reframing at Low.
+
 The smoke and soak harnesses use OBS itself or its installed capture module. They use scoped per-user test registration when exercising a development build. Machine-wide deployment is exercised separately through the MSI lifecycle test. The repository includes a Windows CI job; its remote run status must be checked after pushing to a GitHub repository.
 
 ## Release gate

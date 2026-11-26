@@ -64,6 +64,19 @@ Window {
                 onActivated: cameraInput.maxZoom=currentValue
                 Accessible.name: "Framing preset"
             }
+            ComboBox {
+                Layout.preferredWidth: 144
+                model: [{label:"Threshold Low", value:0.65},
+                        {label:"Threshold Medium", value:1.0},
+                        {label:"Threshold High", value:1.40}]
+                textRole: "label"; valueRole: "value"
+                currentIndex: Math.max(0, model.findIndex(p => p.value === cameraInput.movementThreshold))
+                enabled: cameraInput.tracking
+                onActivated: cameraInput.movementThreshold = currentValue
+                Accessible.name: "Movement threshold"
+                ToolTip.visible: hovered
+                ToolTip.text: "Higher thresholds ignore more movement before reframing."
+            }
             Button { text: "Auto select"; enabled: cameraInput.active && cameraInput.tracking; onClicked: cameraInput.resetSubject() }
         }
         RowLayout {

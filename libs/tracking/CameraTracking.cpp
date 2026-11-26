@@ -26,6 +26,7 @@ void CameraTracking::readControls() {
     if (!enabled && enabled_) { framing_.reset(); result_.reset(); click_.reset(); }
     enabled_=enabled;
     zoom_=std::clamp(data["zoom"].toDouble(1.65),1.0,2.0);
+    movementThreshold_=std::clamp(data["movementThreshold"].toDouble(1.0),0.65,1.40);
     const int selection = data["selection"].toInt(-1);
     if (selection==selection_) return;
     selection_=selection;
@@ -53,7 +54,7 @@ QRectF CameraTracking::process(const QImage& source) {
             framing_.update(*result_,click_);
         click_.reset();
     }
-    return framing_.crop(source.size(),zoom_,enabled_,now);
+    return framing_.crop(source.size(),zoom_,enabled_,now,movementThreshold_);
 }
 QJsonObject CameraTracking::report(const QRectF& crop, QSize source, QSize output) const {
     const auto now=TrackingClock::now();
