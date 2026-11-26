@@ -30,6 +30,10 @@ All 13 native tests passed. In simulated 1080p framing, the crop changed by less
 
 All 15 native tests passed. Enabling Center subject moved the crop toward the locked person's center within the existing tilt limit and kept the zoom steady. A separate test kept the crop within the source frame when the subject stood near its edge.
 
+## OBS audio in build 0.3.3
+
+All 15 native tests passed. OBS 33.0.1 received 264,000 audio sample frames from the Windows 11 laptop's Realtek microphone array during 5.5 seconds of 1080p30 virtual video. The audio peak registered above silence. The test used a synthetic video pattern and kept only audio statistics. The Pocket 4 and church HDMI capture-card audio endpoints still need a physical-device check.
+
 The smoke and soak harnesses use OBS itself or its installed capture module. They use scoped per-user test registration when exercising a development build. Machine-wide deployment is exercised separately through the MSI lifecycle test. The repository includes a Windows CI job; its remote run status must be checked after pushing to a GitHub repository.
 
 ## Release gate

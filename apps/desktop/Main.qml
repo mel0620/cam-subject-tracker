@@ -141,6 +141,12 @@ Window {
             text: monitor.message || (monitor.registered ? "In OBS, add a Video Capture Device and select Cam Subject Tracker Camera." : "Install the x64 MSI to make this output available in OBS.")
             color: monitor.message ? "#ffc095" : "#b9c7c5"
         }
+        Caption {
+            Layout.fillWidth: true; wrapMode: Text.WordWrap
+            text: cameraInput.audioInputs.length
+                  ? "OBS audio  ·  Add Audio Input Capture and select " + cameraInput.audioInputs.join(" or ")
+                  : "OBS audio  ·  Add Audio Input Capture and select your camera microphone or capture-card audio."
+        }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: "#354142" }
         Caption { Layout.fillWidth: true; elide: Text.ElideRight; text: systemName + "   /   " + graphicsName }
     }

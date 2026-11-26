@@ -7,7 +7,13 @@ A native Windows x64 virtual camera for OBS. Select a physical camera in the Qt 
 1. Install **Cam Subject Tracker Setup.msi** and start **Cam Subject Tracker** from the Start menu.
 2. Select your capture card or webcam in **Select an input camera**. Leave **Automatic format** selected initially. The output monitor shows the live image. To check the output with color bars, stop the camera and select **Start test pattern**.
 3. In OBS, choose **Sources → + → Video Capture Device**. Select **Cam Subject Tracker Camera** and leave the resolution set to **Device Default**.
-4. With **Auto reconnect** enabled, unplug and reattach the selected camera. OBS should show standby and then live video on the same source. Use **Reconnect** to force a fresh session. **Stop** cancels retries. Audio uses a separate OBS source.
+4. With **Auto reconnect** enabled, unplug and reattach the selected camera. OBS should show standby and then live video on the same source. Use **Reconnect** to force a fresh session. **Stop** cancels retries.
+
+### Camera audio in OBS
+
+Keep **Cam Subject Tracker Camera** as your **Video Capture Device**. In the same OBS scene, add **Sources → + → Audio Input Capture** and select the physical camera microphone or HDMI capture-card audio. The app shows the Windows input name under **OBS audio** when it can match it to your camera. Confirm that the source's meter moves in the OBS Audio Mixer.
+
+If you use the same input in **Settings → Audio**, disable that duplicate entry to avoid echo. If audio leads the picture, record a clap and set the measured difference as a positive **Sync Offset** for the camera audio in **Advanced Audio Properties**. [OBS audio source documentation](https://obsproject.com/kb/audio-sources)
 
 With **Auto track** enabled, the app follows a single detected person. If several people are visible, click the person’s box to lock onto them. Choose **Auto select** to release the lock or turn off **Auto track** for a full wide shot. Preview boxes stay in the app. OBS receives the framed video at 1920 × 1080.
 

@@ -1,5 +1,6 @@
 #include "frames.hpp"
 #include "CameraTracking.hpp"
+#include "audio_devices.hpp"
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -40,13 +41,19 @@ struct MediaSource {
     ComPtr<IMFMediaSource> value;
     ~MediaSource() { if (value) value->Shutdown(); }
 };
-QString hardwareKey(const QString& link) {
+std::optional<DEVINST> videoDeviceNode(const QString& link) {
     WCHAR instance[MAX_DEVICE_ID_LEN]{};
     ULONG bytes=sizeof(instance); DEVPROPTYPE type{};
     if (CM_Get_Device_Interface_PropertyW(reinterpret_cast<PCWSTR>(link.utf16()),&DEVPKEY_Device_InstanceId,
             &type,reinterpret_cast<PBYTE>(instance),&bytes,0)!=CR_SUCCESS || type!=DEVPROP_TYPE_STRING) return {};
     DEVINST node{};
     if (CM_Locate_DevNodeW(&node,instance,CM_LOCATE_DEVNODE_NORMAL)!=CR_SUCCESS) return {};
+    return node;
+}
+QString hardwareKey(DEVINST node) {
+    WCHAR instance[MAX_DEVICE_ID_LEN]{};
+    ULONG bytes{};
+    DEVPROPTYPE type{};
     for (int depth=0;depth<3;++depth) {
         if (CM_Get_Device_IDW(node,instance,MAX_DEVICE_ID_LEN,0)!=CR_SUCCESS) break;
         auto id=QString::fromWCharArray(instance).toUpper();
@@ -63,6 +70,13 @@ QString hardwareKey(const QString& link) {
     return {};
 }
 void run(const QStringList& args) {
+    if (args.value(1)=="--list-audio") {
+        QJsonArray audio;
+        for (const auto& endpoint : cst::captureEndpoints())
+            audio.append(QJsonObject{{"name",endpoint.name}});
+        send({{"audio",audio}});
+        return;
+    }
     if (args.value(1)=="--track-image") {
         const QImage image(args.value(2));
         if (image.isNull()) throw std::runtime_error("Cannot load tracking test image");
@@ -105,14 +119,20 @@ void run(const QStringList& args) {
     CoTaskMemFree(items);
     QJsonArray list;
     ComPtr<IMFActivate> chosen;
+    const bool listDevices = args.value(1)=="--list";
+    const auto audio = listDevices ? cst::captureEndpoints() : std::vector<cst::AudioEndpoint>{};
     for (auto& dev : devices) {
         auto name = attribute(dev.Get(),MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME);
         if (!name.compare("Cam Subject Tracker Camera",Qt::CaseInsensitive)) continue;
         auto link = attribute(dev.Get(),MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK);
-        list.append(QJsonObject{{"name",name},{"link",link},{"hardwareKey",hardwareKey(link)}});
+        if (listDevices) {
+            const auto node = videoDeviceNode(link);
+            list.append(QJsonObject{{"name",name},{"link",link},{"hardwareKey",node ? hardwareKey(*node) : QString{}},
+                {"audioInputs",QJsonArray::fromStringList(node ? cst::matchingAudioInputs(*node,audio) : QStringList{})}});
+        }
         if (!link.compare(args.value(2),Qt::CaseInsensitive)) chosen = dev;
     }
-    if (args.value(1)=="--list") { send({{"devices",list}}); return; }
+    if (listDevices) { send({{"devices",list}}); return; }
     if (args.size()<5 || args[1]!="--capture") throw std::runtime_error("Expected --capture symbolic-link channel mode-id");
     if (!chosen) throw std::runtime_error("Preferred camera is absent");
     if (auto parent = args.value(5).toULong()) {

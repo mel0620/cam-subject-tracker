@@ -104,6 +104,14 @@ void CameraInput::save() {
 void CameraInput::refresh() {
     if (scan_.state()==QProcess::NotRunning) scan_.start(exe_,{"--list"});
 }
+QStringList CameraInput::audioInputs() const {
+    for (const auto& device : devices_) {
+        const auto info = device.toMap();
+        if (info["link"].toString().compare(link_, Qt::CaseInsensitive) == 0)
+            return info["audioInputs"].toStringList();
+    }
+    return {};
+}
 void CameraInput::closeWorker() {
     if (!worker_) return;
     auto* old=worker_; worker_=nullptr; live_=false; old->disconnect(this);

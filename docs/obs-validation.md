@@ -38,6 +38,16 @@ python tests/obs_capture.py --physical-name OsmoPocket4
 
 For the USB cycle, wait for READY, unplug the USB cable, wait for LOSS and reconnect the same device. The probe checks the device identity and waits for fresh frames with a new producer epoch. The OBS check samples pixels in memory without saving physical camera footage. An HDMI-disconnect test requires the HDMI capture card and camera used at the venue.
 
+## Camera audio
+
+Add an **Audio Input Capture** source in the same scene as **Cam Subject Tracker Camera** and choose the camera microphone or HDMI capture-card audio. The app shows the matching Windows input when available. If the entry is missing, check **Windows Settings → System → Sound → Input** for the device. With an HDMI card, also check that the camera sends audio over HDMI.
+
+The optional smoke test opens only the audio device named on the command line and reports the audio sample count and peak level. It saves no recording. Use `camera_input.exe --list-audio` to find the exact input name. Combine the audio and physical video flags to verify the actual device pair, or omit the physical-video flag to use the virtual camera's synthetic pattern.
+
+```powershell
+python tests/obs_capture.py --audio-name 'Microphone Array (Realtek(R) Audio)' --seconds 5
+```
+
 ## Installer lifecycle and rollback procedure
 
 On a clean elevated Windows x64 test machine, run `./tests/installer-lifecycle.ps1`. It checks install, repair, registered streaming after each operation and uninstall. The script refuses to replace an existing camera and saves verbose MSI logs beside the package. The Windows CI job runs it after packaging.

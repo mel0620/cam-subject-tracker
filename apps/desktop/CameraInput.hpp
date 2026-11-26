@@ -12,6 +12,7 @@
 class CameraInput final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList devices READ devices NOTIFY changed)
+    Q_PROPERTY(QStringList audioInputs READ audioInputs NOTIFY changed)
     Q_PROPERTY(QVariantList modes READ modes NOTIFY changed)
     Q_PROPERTY(QString preferred READ preferred NOTIFY changed)
     Q_PROPERTY(QString mode READ mode NOTIFY changed)
@@ -30,6 +31,7 @@ public:
     explicit CameraInput(Startup startup,QObject* parent=nullptr);
     ~CameraInput();
     QVariantList devices() const { return devices_; }
+    QStringList audioInputs() const;
     QVariantList modes() const { return modes_; }
     QString preferred() const { return link_; }
     QString mode() const { return mode_; }

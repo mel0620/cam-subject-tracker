@@ -1,7 +1,8 @@
 """Exercise OBS 33's installed Video Capture Device module in an isolated process.
 
 Python is a test dependency only. Uses the libobs C ABI from obs-studio 33.0.1.
-Existing OBS scenes, settings, recordings, devices and profiles are not opened.
+Existing OBS scenes, settings, recordings and profiles are not opened. Physical
+inputs are opened only when explicitly selected by name.
 """
 import argparse
 from contextlib import ExitStack
@@ -53,6 +54,66 @@ class VideoData(c.Structure):
 
 
 Callback = c.CFUNCTYPE(None, PTR, c.POINTER(VideoData))
+
+
+class AudioInfo(c.Structure):
+    _fields_ = [("samples_per_sec", UINT), ("speakers", INT)]
+
+
+class AudioData(c.Structure):
+    _fields_ = [("planes", PTR * 8), ("frames", UINT), ("timestamp", c.c_uint64)]
+
+
+AudioCallback = c.CFUNCTYPE(None, PTR, PTR, c.POINTER(AudioData), BOOL)
+
+
+def start_audio(api, stack, obs_root, endpoint_name):
+    # Stereo float at 48 kHz. Keep only a sample count and peak level.
+    if not api("obs_reset_audio", BOOL, c.POINTER(AudioInfo))(c.byref(AudioInfo(48000, 2))):
+        raise RuntimeError("OBS audio initialization failed")
+    module = PTR()
+    folder = obs_root / "core/win-wasapi"
+    result = api("obs_open_module", INT, c.POINTER(PTR), STR, STR)(
+        c.byref(module), str(folder / "win-wasapi.dll").encode(), str(folder / "data").encode())
+    if result or not api("obs_init_module", BOOL, PTR)(module):
+        raise RuntimeError(f"Cannot initialize OBS Audio Input Capture ({result})")
+    source_type = b"wasapi_input_capture"
+    props = api("obs_get_source_properties", PTR, STR)(source_type)
+    if not props:
+        raise RuntimeError("OBS Audio Input Capture properties unavailable")
+    stack.callback(api("obs_properties_destroy", None, PTR), props)
+    choices = api("obs_properties_get", PTR, PTR, STR)(props, b"device_id")
+    count = api("obs_property_list_item_count", c.c_size_t, PTR)(choices)
+    name = api("obs_property_list_item_name", STR, PTR, c.c_size_t)
+    value = api("obs_property_list_item_string", STR, PTR, c.c_size_t)
+    ids = [value(choices, i) for i in range(count)
+           if name(choices, i).decode().casefold() == endpoint_name.casefold()]
+    if len(ids) != 1:
+        raise RuntimeError(f"OBS listed {len(ids)} exact matches for the selected input {endpoint_name!r}")
+
+    data = api("obs_data_create", PTR)()
+    stack.callback(api("obs_data_release", None, PTR), data)
+    api("obs_data_set_string", None, PTR, STR, STR)(data, b"device_id", ids[0])
+    source = api("obs_source_create_private", PTR, STR, STR, PTR)(source_type, b"Audio acceptance", data)
+    if not source:
+        raise RuntimeError("OBS could not create the selected audio input")
+    stack.callback(api("obs_source_release", None, PTR), source)
+    stats = {"frames": 0, "peak": 0.0}
+    @AudioCallback
+    def receive(_, __, sample, muted):
+        audio = sample.contents
+        stats["frames"] += audio.frames
+        if audio.frames and audio.planes[0] and not muted:
+            plane = (c.c_float * audio.frames).from_address(audio.planes[0])
+            stats["peak"] = max(stats["peak"], max(map(abs, plane)))
+
+    api("obs_source_add_audio_capture_callback", None, PTR, AudioCallback, PTR)(source, receive, None)
+    stack.callback(api("obs_source_remove_audio_capture_callback", None, PTR, AudioCallback, PTR),
+                   source, receive, None)
+    set_output = api("obs_set_output_source", None, UINT, PTR)
+    set_output(1, source)
+    stack.callback(set_output, 1, None)
+    return stats
 
 
 def test(args, stack):
@@ -117,6 +178,7 @@ def test(args, stack):
     set_output = api("obs_set_output_source", None, UINT, PTR)
     set_output(0, source)
     stack.callback(set_output, 0, None)
+    audio = start_audio(api, stack, obs_root, args.audio_name) if args.audio_name else None
 
     lock = threading.Condition()
     counts = {"live": 0, "standby": 0, "other": 0}
@@ -185,6 +247,7 @@ def test(args, stack):
     expect("live")
     started = time.monotonic()
     initial = counts.copy()
+    initial_audio_frames = audio["frames"] if audio else 0
     while time.monotonic() - started < args.seconds:
         expect("live", 15)
     elapsed = time.monotonic() - started
@@ -202,6 +265,12 @@ def test(args, stack):
         print(json.dumps({"tracking": report["trackingStatus"], "zoom": report["zoom"],
                           "cropCenterX": report["cropCenterX"], "cropCenterY": report["cropCenterY"],
                           "uniquePixelSamples": len(crop_samples)}), flush=True)
+    if audio:
+        frames = audio["frames"] - initial_audio_frames
+        if frames < 40000 * elapsed:
+            raise RuntimeError(f"OBS received insufficient audio while the video was live: {frames} frames")
+        print(json.dumps({"obsAudioDevice": args.audio_name, "sampleFrames": frames,
+                          "framesPerSecond": round(frames / elapsed), "peak": round(audio["peak"], 6)}), flush=True)
     print(json.dumps({"obs": version, "source": CAMERA, "liveSeconds": round(elapsed, 2),
                       "observedFps": round(rate, 2), "markerPositions": len(markers - {-1}), **counts}), flush=True)
 
@@ -212,6 +281,7 @@ if __name__ == "__main__":
     parser.add_argument("--bin", type=Path, default=Path("out/build/bin"))
     parser.add_argument("--seconds", type=int, default=5)
     parser.add_argument("--physical-name", help="Open exactly this physical camera and check composited frames without saving images")
+    parser.add_argument("--audio-name", help="Open this exact OBS Audio Input Capture device and report sample count and peak")
     parser.add_argument("--tracking-fixture", type=lambda s: Path(s).resolve(),
                         help="Test detection and the OBS feed with the off-center synthetic validation image")
     parser.add_argument("--center-subject", action="store_true", help="Check vertical centering with the tracking fixture")
