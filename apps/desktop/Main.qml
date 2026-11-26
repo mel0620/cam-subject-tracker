@@ -26,10 +26,37 @@ Window {
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: "#354142" }
         RowLayout {
             Layout.fillWidth: true
+            ComboBox {
+                id: deviceBox
+                Layout.fillWidth: true
+                model: cameraInput.devices
+                textRole: "name"; valueRole: "link"
+                displayText: { const i = model.findIndex(d => d.link === cameraInput.preferred); return i >= 0 ? model[i].name : "Select an input camera" }
+                enabled: !monitor.publishing
+                onActivated: cameraInput.selectCamera(currentValue)
+            }
+            Button { text: "Refresh"; onClicked: cameraInput.refresh() }
+            Button { text: "Reconnect"; enabled: !!cameraInput.preferred && !monitor.publishing; onClicked: cameraInput.reconnect() }
+            Button { text: "Stop"; enabled: cameraInput.active; onClicked: cameraInput.stop() }
+        }
+        RowLayout {
+            Caption { text: cameraInput.status; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+            ComboBox {
+                Layout.preferredWidth: 210
+                model: [{id:"auto",name:"Automatic format"}].concat(cameraInput.modes)
+                textRole: "name"; valueRole: "id"
+                currentIndex: Math.max(0, model.findIndex(m => m.id === cameraInput.mode))
+                enabled: cameraInput.active
+                onActivated: cameraInput.selectMode(currentValue)
+            }
+            CheckBox { text: "Auto reconnect"; checked: cameraInput.automatic; onToggled: cameraInput.automatic=checked }
+        }
+        RowLayout {
+            Layout.fillWidth: true
             Value { text: "Output monitor" }
             Item { Layout.fillWidth: true }
             Rectangle { width: 8; height: 8; radius: 4; color: monitor.live ? "#80d6aa" : "#e1bc75" }
-            Caption { text: monitor.live ? "Test pattern" : "Standby" }
+            Caption { text: monitor.live ? (cameraInput.active ? "Camera feed" : "Test pattern") : "Standby" }
         }
         Rectangle {
             color: "#0d1214"; Layout.fillWidth: true; Layout.fillHeight: true
@@ -51,7 +78,7 @@ Window {
                 id: control
                 objectName: "patternButton"
                 onClicked: monitor.togglePattern()
-                enabled: monitor.publishing || !monitor.live
+                enabled: !cameraInput.active && (monitor.publishing || !monitor.live)
                 text: monitor.publishing ? "Stop test pattern" : "Start test pattern"
                 Accessible.name: text
                 padding: 12

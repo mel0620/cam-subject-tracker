@@ -25,7 +25,20 @@ python tests/obs_desktop_recording.py
 
 The optional Python checks use the installed OBS 33.x libraries or a self-contained copy of its desktop application. FFmpeg is required for the desktop recording check. Both use synthetic frames in a separate channel. The desktop test creates its own portable scene, profile, log and MKV under `out/obs-desktop-*`. It requires an interactive Windows login. For testing an uninstalled build, add `--temporary-registration` to the capture-module test. This creates temporary per-user camera keys and removes them when it finishes. The desktop recording test requires an existing registration or can run while that temporary registration is active. Both scripts accept `--bin` and `--obs` for alternate build and OBS paths.
 
-## Installer lifecycle and rollback
+## Physical-input checks
+
+Use the build's Qt SDK bin directory on PATH for these development probes. Select the exact device name reported by the Media Foundation helper. The probes use a temporary channel and leave saved camera preferences untouched.
+
+```powershell
+./out/build/bin/camera_input.exe --list
+./out/build/bin/camera_recovery_probe.exe --kill-worker OsmoPocket4
+./out/build/bin/camera_recovery_probe.exe --usb-cycle OsmoPocket4
+python tests/obs_capture.py --physical-name OsmoPocket4
+```
+
+For the USB cycle, wait for READY, unplug the USB cable, wait for LOSS and reconnect the same device. The probe checks the device identity and waits for fresh frames with a new producer epoch. The OBS check samples pixels in memory without saving physical camera footage. An HDMI-disconnect test requires the HDMI capture card and camera used at the venue.
+
+## Installer lifecycle and rollback procedure
 
 On a clean elevated Windows x64 test machine, run `./tests/installer-lifecycle.ps1`. It checks install, repair, registered streaming after each operation and uninstall. The script refuses to replace an existing camera and saves verbose MSI logs beside the package. The Windows CI job runs it after packaging.
 

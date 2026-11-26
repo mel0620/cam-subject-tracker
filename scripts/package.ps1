@@ -30,6 +30,7 @@ $smoke = Start-Process "$stage/cam_tracker.exe" -ArgumentList '--smoke-test' -Wi
 if (!$smoke.WaitForExit(15000)) { $smoke.Kill(); throw 'Staged application startup timed out' }
 if ($smoke.ExitCode -ne 0) { throw "Staged app startup failed with exit code $($smoke.ExitCode)" }
 $msi = Join-Path $root 'out/Cam Subject Tracker Setup.msi'
-& .build-tools/wix/wix.exe build -arch x64 -d "Stage=$stage" installer/windows.wxs -o $msi
+$version = (Get-Content "$BuildDir/product-version.txt" -Raw).Trim()
+& .build-tools/wix/wix.exe build -arch x64 -d "Stage=$stage" -d "ProductVersion=$version" installer/windows.wxs -o $msi
 if ($LASTEXITCODE) { throw 'WiX packaging failed' }
 Get-FileHash $msi

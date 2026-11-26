@@ -56,6 +56,13 @@ Callback = c.CFUNCTYPE(None, PTR, c.POINTER(VideoData))
 
 def test(args, stack):
     binary = args.bin.resolve()
+    device = None
+    if args.physical_name:
+        listed = json.loads(subprocess.check_output([binary / "camera_input.exe", "--list"]))
+        matches = [d for d in listed["devices"] if d["name"] == args.physical_name]
+        if len(matches) != 1:
+            raise RuntimeError("Expected exactly one explicitly named physical camera")
+        device = matches[0]["link"]
     obs_root = args.obs.resolve()
     if args.temporary_registration:
         temporary_registration(stack, binary / "CamSubjectCamera.dll")
@@ -119,12 +126,13 @@ def test(args, stack):
         row = frame.planes[0] + 100 * frame.strides[0]
         pixel = c.string_at(row + 64 * 4, 3)
         kind = "other"
-        if all(abs(a-b) <= 4 for a,b in zip(pixel, (0xdd, 0xdd, 0xdd))):
-            kind = "live"
-        elif all(abs(a-b) <= 4 for a,b in zip(pixel, (0x2a, 0x25, 0x17))):
+        if all(abs(a-b) <= 4 for a,b in zip(pixel, (0x2a, 0x25, 0x17))) and (
+                not device or c.string_at(frame.planes[0] + 540 * frame.strides[0] + 910 * 4, 3) == bytes((158,169,121))):
             kind = "standby"
+        elif device or all(abs(a-b) <= 4 for a,b in zip(pixel, (0xdd, 0xdd, 0xdd))):
+            kind = "live"
         with lock:
-            if kind == "live":
+            if kind == "live" and not device:
                 strip = c.string_at(frame.planes[0] + 1040 * frame.strides[0], 1920 * 4)
                 markers.add(strip.find(bytes((0xe6, 0xef, 0xdf))))
             counts[kind] += 1
@@ -140,7 +148,9 @@ def test(args, stack):
                 raise RuntimeError(f"Missing OBS {kind} frames: {counts}")
 
     def launch():
-        process = subprocess.Popen([binary / "test_frame_producer.exe", channel],
+        command = ([binary / "camera_input.exe", "--capture", device, channel, "auto", str(os.getpid())]
+                   if device else [binary / "test_frame_producer.exe", channel])
+        process = subprocess.Popen(command, stdout=subprocess.DEVNULL,
                                    creationflags=subprocess.CREATE_NO_WINDOW)
         def stop():
             if process.poll() is None:
@@ -162,7 +172,7 @@ def test(args, stack):
         expect("live", 15)
     elapsed = time.monotonic() - started
     rate = (counts["live"] - initial["live"]) / elapsed
-    if rate < 25 or counts["standby"] != initial["standby"] or counts["other"] != initial["other"] or len(markers - {-1}) < 3:
+    if rate < 25 or counts["standby"] != initial["standby"] or counts["other"] != initial["other"] or (not device and len(markers - {-1}) < 3):
         raise RuntimeError(f"Unstable output or stationary pattern: {counts}, {rate:.1f} fps")
     print(json.dumps({"obs": version, "source": CAMERA, "liveSeconds": round(elapsed, 2),
                       "observedFps": round(rate, 2), "markerPositions": len(markers - {-1}), **counts}), flush=True)
@@ -173,6 +183,7 @@ if __name__ == "__main__":
     parser.add_argument("--obs", type=Path, default=Path(os.environ["ProgramFiles"]) / "obs-studio")
     parser.add_argument("--bin", type=Path, default=Path("out/build/bin"))
     parser.add_argument("--seconds", type=int, default=5)
+    parser.add_argument("--physical-name", help="Open exactly this physical camera and check composited frames without saving images")
     parser.add_argument("--temporary-registration", action="store_true")
     with ExitStack() as resources:
         test(parser.parse_args(), resources)

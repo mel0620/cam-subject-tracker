@@ -3,6 +3,9 @@
 #include <gtest/gtest.h>
 #include <windows.h>
 #include <stdexcept>
+#include <algorithm>
+#include <atomic>
+#include <thread>
 
 namespace {
 std::wstring channel() { return L"Unit." + std::to_wstring(GetCurrentProcessId()); }
@@ -78,5 +81,39 @@ TEST(Ipc, RejectsCorruptMetadataBeforeCopyingPixels) {
     EXPECT_EQ(destination.back(), 10u);
     UnmapViewOfFile(ring);
     CloseHandle(mapping);
+}
+TEST(Ipc, ConcurrentConsumersOnlyReceiveCompleteFrames) {
+    const auto id = channel() + L".multi";
+    cst::Publisher writer(id);
+    cst::Frame source(cst::Pixels);
+    std::atomic_bool done{};
+    auto consume = [&](unsigned& complete, unsigned& torn) {
+        cst::Reader reader(id);
+        cst::Frame copy(cst::Pixels);
+        cst::FrameInfo info{};
+        while (!done.load()) {
+            if (reader.read(copy, info) == cst::ReadResult::live) {
+                const auto value = copy.front();
+                if (std::all_of(copy.begin(), copy.end(), [value](auto pixel) { return pixel == value; }))
+                    ++complete;
+                else
+                    ++torn;
+            }
+            Sleep(2);
+        }
+    };
+    unsigned first{}, second{}, tornA{}, tornB{};
+    std::thread a(consume, std::ref(first), std::ref(tornA));
+    std::thread b(consume, std::ref(second), std::ref(tornB));
+    for (unsigned i = 1; i <= 30; ++i) {
+        std::fill(source.begin(), source.end(), i);
+        writer.publish(source);
+        Sleep(15);
+    }
+    done = true;
+    a.join(); b.join();
+    EXPECT_GT(first, 0u);
+    EXPECT_GT(second, 0u);
+    EXPECT_EQ(tornA + tornB, 0u);
 }
 }

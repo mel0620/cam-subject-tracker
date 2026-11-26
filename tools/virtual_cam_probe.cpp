@@ -141,7 +141,14 @@ void runGraph(IBaseFilter* source, bool simulate, const std::wstring& channel) {
     check(graph->AddFilter(sink.Get(), L"Sink"), "Add renderer");
     ComPtr<IAMStreamConfig> config;
     check(builder->FindInterface(&PIN_CATEGORY_CAPTURE, &MEDIATYPE_Video, source, IID_PPV_ARGS(&config)), "Find capture capabilities");
-    AM_MEDIA_TYPE* fmt{}; check(config->GetFormat(&fmt), "Get format");
+    int formats{}, size{};
+    check(config->GetNumberOfCapabilities(&formats, &size), "Get capture capability count");
+    if (formats != 1 || size != sizeof(VIDEO_STREAM_CONFIG_CAPS)) throw std::runtime_error("Unexpected capture capabilities");
+    VIDEO_STREAM_CONFIG_CAPS caps{};
+    AM_MEDIA_TYPE* unsupported{};
+    if (config->GetStreamCaps(1, &unsupported, reinterpret_cast<BYTE*>(&caps)) != S_FALSE || unsupported)
+        throw std::runtime_error("Unexpected second capture mode");
+    AM_MEDIA_TYPE* fmt{}; check(config->GetStreamCaps(0, &fmt, reinterpret_cast<BYTE*>(&caps)), "Get capture mode");
     bool valid = fmt && fmt->formattype == FORMAT_VideoInfo && fmt->cbFormat >= sizeof(VIDEOINFOHEADER) &&
         fmt->subtype == MEDIASUBTYPE_RGB32 && fmt->lSampleSize == cst::FrameBytes;
     if (valid) {

@@ -1,6 +1,6 @@
 # Validation status
 
-Development build 0.1.0, tested on 2026-11-26. The project starts with the virtual camera. A passing synthetic test does not certify physical capture or speaker tracking.
+Windows 11 validation on 2026-11-26 covers the 0.1.0 virtual-camera foundation and 0.2.0 physical-input build.
 
 | Check | Evidence |
 |---|---|
@@ -11,7 +11,12 @@ Development build 0.1.0, tested on 2026-11-26. The project starts with the virtu
 | OBS desktop | A separate OBS 33.0.1 portable profile recorded a single scene through Video Capture Device. Decoding the MKV at 5 samples/second produced 26 live samples, 15 standby and 9 live after restart, following one startup sample. |
 | Windows 10 x64 | Awaiting a Windows 10 test target. Repeat the installer, OBS recording and 30-minute checks there. |
 | MSI payload | Windows Installer extracted the x64 MSI successfully. The extracted desktop passed its button-driven output test. Its DirectShow probe received 40 live and 19 standby samples with zero sample errors. |
-| Physical camera and AI | The operator selected Windows 11 as the deployment acceptance target. Windows 10 validation is deferred. Physical-camera capture follows the Windows 11 virtual-camera gate. |
+| Windows 11 soak | OBS 33.0.1 rendered the moving pattern for 1,800.07 seconds at 30.0 fps. |
+| Installer lifecycle | The 0.1.0 machine-wide MSI installed and repaired successfully. The installed probe streamed from the registered camera. |
+| Physical camera | OsmoPocket4 via Media Foundation, 1920 × 1080 at 30 fps. The capture helper published 90 samples in the direct test. A separate OBS capture session measured 30.0 fps for 10 seconds with producer loss and restart. No physical camera footage was saved. |
+| Capture worker recovery | Force-terminating the app's active Pocket 4 worker triggered automatic reopening. The original IPC reader received frames from the same device in a new producer epoch. |
+| Physical USB cycle | A three-minute test window ended with the Pocket 4 still live. No disconnect was observed. Repeat with the physical device and `camera_recovery_probe --usb-cycle OsmoPocket4`. |
+| Remaining hardware tests | Sony HDMI power loss, no-signal behavior, sleep/resume, the church PC and four-hour production soak remain pending. AI tracking and digital framing are subsequent milestones. |
 
 The smoke and soak harnesses use OBS itself or its installed capture module. They use scoped per-user test registration when exercising a development build. Machine-wide deployment is exercised separately through the MSI lifecycle test. The repository includes a Windows CI job; its remote run status must be checked after pushing to a GitHub repository.
 

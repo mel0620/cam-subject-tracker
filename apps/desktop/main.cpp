@@ -1,5 +1,6 @@
 #include <QGuiApplication>
 #include "Monitor.hpp"
+#include "CameraInput.hpp"
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QSysInfo>
@@ -19,8 +20,11 @@ int main(int argc, char *argv[]) {
     qmlRegisterType<Monitor>("CamTracker", 1, 0, "OutputMonitor");
     DISPLAY_DEVICEW adapter{};
     adapter.cb = sizeof(adapter);
+    CameraInput input(exerciseOutput || app.arguments().contains("--smoke-test")
+        ? CameraInput::Startup::Disabled : CameraInput::Startup::Normal);
     QQmlApplicationEngine engine;
     auto *context = engine.rootContext();
+    context->setContextProperty("cameraInput",&input);
     context->setContextProperty("appVersion", app.applicationVersion());
     context->setContextProperty("systemName", QSysInfo::prettyProductName());
     context->setContextProperty("graphicsName", EnumDisplayDevicesW(nullptr, 0, &adapter, 0)

@@ -1,0 +1,179 @@
+#include "frames.hpp"
+#include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QImage>
+#include <QPainter>
+#include <windows.h>
+#include <mfapi.h>
+#include <mfidl.h>
+#include <mfreadwrite.h>
+#include <mferror.h>
+#include <cfgmgr32.h>
+#include <initguid.h>
+#include <devpkey.h>
+#include <wrl/client.h>
+#include <cstdio>
+#include <thread>
+#include <stdexcept>
+using Microsoft::WRL::ComPtr;
+namespace {
+void send(const QJsonObject& event) {
+    auto line = QJsonDocument(event).toJson(QJsonDocument::Compact);
+    std::fwrite(line.constData(), 1, line.size(), stdout); std::puts(""); std::fflush(stdout);
+}
+void check(HRESULT hr, const char* operation) {
+    if (FAILED(hr)) throw std::runtime_error(QString("%1 (0x%2)").arg(operation).arg(DWORD(hr),8,16,QChar('0')).toStdString());
+}
+QString attribute(IMFAttributes* item, REFGUID key) {
+    wchar_t* raw{}; UINT32 len{};
+    check(item->GetAllocatedString(key,&raw,&len),"Read device identity");
+    QString result = QString::fromWCharArray(raw,len); CoTaskMemFree(raw); return result;
+}
+ComPtr<IMFAttributes> attributes() {
+    ComPtr<IMFAttributes> attr;
+    check(MFCreateAttributes(&attr,4),"Create capture attributes"); return attr;
+}
+struct MediaSource {
+    ComPtr<IMFMediaSource> value;
+    ~MediaSource() { if (value) value->Shutdown(); }
+};
+QString hardwareKey(const QString& link) {
+    WCHAR instance[MAX_DEVICE_ID_LEN]{};
+    ULONG bytes=sizeof(instance); DEVPROPTYPE type{};
+    if (CM_Get_Device_Interface_PropertyW(reinterpret_cast<PCWSTR>(link.utf16()),&DEVPKEY_Device_InstanceId,
+            &type,reinterpret_cast<PBYTE>(instance),&bytes,0)!=CR_SUCCESS || type!=DEVPROP_TYPE_STRING) return {};
+    DEVINST node{};
+    if (CM_Locate_DevNodeW(&node,instance,CM_LOCATE_DEVNODE_NORMAL)!=CR_SUCCESS) return {};
+    for (int depth=0;depth<3;++depth) {
+        if (CM_Get_Device_IDW(node,instance,MAX_DEVICE_ID_LEN,0)!=CR_SUCCESS) break;
+        auto id=QString::fromWCharArray(instance).toUpper();
+        if (id.startsWith("USB\\VID_") && !id.section('\\',1,1).contains("&MI_")) {
+            ULONG caps{}; bytes=sizeof(caps);
+            if (CM_Get_DevNode_PropertyW(node,&DEVPKEY_Device_Capabilities,&type,
+                reinterpret_cast<PBYTE>(&caps),&bytes,0)==CR_SUCCESS && (caps & CM_DEVCAP_UNIQUEID))
+                return id;
+            break;
+        }
+        DEVINST parent{}; if (CM_Get_Parent(&parent,node,0)!=CR_SUCCESS) break;
+        node=parent;
+    }
+    return {};
+}
+void run(const QStringList& args) {
+    auto filter = attributes();
+    check(filter->SetGUID(MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE,MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID),"Select video devices");
+    IMFActivate** items{}; UINT32 count{};
+    check(MFEnumDeviceSources(filter.Get(),&items,&count),"Enumerate cameras");
+    std::vector<ComPtr<IMFActivate>> devices(count);
+    for (UINT32 i=0;i<count;++i) devices[i].Attach(items[i]);
+    CoTaskMemFree(items);
+    QJsonArray list;
+    ComPtr<IMFActivate> chosen;
+    for (auto& dev : devices) {
+        auto name = attribute(dev.Get(),MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME);
+        if (!name.compare("Cam Subject Tracker Camera",Qt::CaseInsensitive)) continue;
+        auto link = attribute(dev.Get(),MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK);
+        list.append(QJsonObject{{"name",name},{"link",link},{"hardwareKey",hardwareKey(link)}});
+        if (!link.compare(args.value(2),Qt::CaseInsensitive)) chosen = dev;
+    }
+    if (args.value(1)=="--list") { send({{"devices",list}}); return; }
+    if (args.size()<5 || args[1]!="--capture") throw std::runtime_error("Expected --capture symbolic-link channel mode-id");
+    if (!chosen) throw std::runtime_error("Preferred camera is absent");
+    if (auto parent = args.value(5).toULong()) {
+        HANDLE owner = OpenProcess(SYNCHRONIZE,FALSE,parent);
+        if (!owner) throw std::runtime_error("Camera controller unavailable");
+        std::thread([owner] { WaitForSingleObject(owner,INFINITE); ExitProcess(0); }).detach();
+    }
+    MediaSource source;
+    check(chosen->ActivateObject(IID_PPV_ARGS(&source.value)), "Open camera: check camera privacy settings or other applications");
+    auto settings = attributes();
+    check(settings->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING,TRUE),"Enable RGB conversion");
+    ComPtr<IMFSourceReader> reader;
+    check(MFCreateSourceReaderFromMediaSource(source.value.Get(),settings.Get(),&reader),"Create source reader");
+    constexpr DWORD stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM;
+    ComPtr<IMFMediaType> best;
+    double bestScore = 1e20;
+    QString selected;
+    QJsonArray modes;
+    for (DWORD i=0;;++i) {
+        ComPtr<IMFMediaType> type;
+        HRESULT hr = reader->GetNativeMediaType(stream,i,&type);
+        if (hr==MF_E_NO_MORE_TYPES) break;
+        check(hr,"Read camera modes");
+        UINT32 w{},h{},n{},d{}; GUID sub{};
+        if (FAILED(MFGetAttributeSize(type.Get(),MF_MT_FRAME_SIZE,&w,&h)) ||
+            FAILED(MFGetAttributeRatio(type.Get(),MF_MT_FRAME_RATE,&n,&d)) || !d || !n ||
+            FAILED(type->GetGUID(MF_MT_SUBTYPE,&sub))) continue;
+        QString format = QString::fromLatin1(reinterpret_cast<const char*>(&sub.Data1),4);
+        for (auto& c : format) if (!c.isPrint()) c = QChar('.');
+        QString id = QString("%1x%2/%3/%4/%5").arg(w).arg(h).arg(n).arg(d).arg(sub.Data1);
+        modes.append(QJsonObject{{"id",id},{"name",QString("%1 × %2 · %3 fps · %4").arg(w).arg(h).arg(double(n)/d,0,'g',4).arg(format)}});
+        double score = std::abs(double(w)-1920)+std::abs(double(h)-1080)+20*std::abs(double(n)/d-30);
+        if (args[4]!="auto" && id!=args[4]) continue;
+        if (score < bestScore) { best=type; bestScore=score; selected=id; }
+    }
+    send({{"modes",modes},{"selected",selected}});
+    if (!best) throw std::runtime_error("Requested camera format unavailable");
+    check(reader->SetCurrentMediaType(stream,nullptr,best.Get()),"Select native format");
+    ComPtr<IMFMediaType> rgb;
+    check(MFCreateMediaType(&rgb),"Create RGB type");
+    check(rgb->SetGUID(MF_MT_MAJOR_TYPE,MFMediaType_Video),"Set video type");
+    check(rgb->SetGUID(MF_MT_SUBTYPE,MFVideoFormat_RGB32),"Set RGB32");
+    check(reader->SetCurrentMediaType(stream,nullptr,rgb.Get()),"Negotiate RGB32");
+    ComPtr<IMFMediaType> actual; check(reader->GetCurrentMediaType(stream,&actual),"Get output format");
+    UINT32 w{},h{}; check(MFGetAttributeSize(actual.Get(),MF_MT_FRAME_SIZE,&w,&h),"Read frame size");
+    if (!w || !h || w>8192 || h>8192) throw std::runtime_error("Unsupported frame dimensions");
+    LONG stride = static_cast<LONG>(MFGetAttributeUINT32(actual.Get(),MF_MT_DEFAULT_STRIDE,0));
+    if (!stride) check(MFGetStrideForBitmapInfoHeader(MFVideoFormat_RGB32.Data1,w,&stride),"Get RGB stride");
+    cst::Publisher output(args[3].toStdWString());
+    cst::Frame frame(cst::Pixels);
+    QImage top(w,h,QImage::Format_RGB32);
+    unsigned frames{};
+    for (;;) {
+        DWORD flags{}; LONGLONG timestamp{}; ComPtr<IMFSample> sample;
+        check(reader->ReadSample(stream,0,nullptr,&flags,&timestamp,&sample),"Read camera sample");
+        if (flags & (MF_SOURCE_READERF_ERROR|MF_SOURCE_READERF_ENDOFSTREAM|MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED))
+            throw std::runtime_error("Capture ended or the camera format changed");
+        if (!sample) continue;
+        ComPtr<IMFMediaBuffer> buffer; check(sample->ConvertToContiguousBuffer(&buffer),"Access frame");
+        ComPtr<IMF2DBuffer> plane; BYTE* raw{}; LONG pitch{}; DWORD length{};
+        bool twoD = SUCCEEDED(buffer.As(&plane)) && SUCCEEDED(plane->Lock2D(&raw,&pitch));
+        if (!twoD) {
+            check(buffer->Lock(&raw,nullptr,&length),"Lock video buffer");
+            pitch = stride;
+            if ((h-1)*std::abs(static_cast<long long>(pitch))+w*4ULL>length) {
+                buffer->Unlock(); throw std::runtime_error("Incomplete RGB sample");
+            }
+            if (pitch<0) raw -= static_cast<ptrdiff_t>(h-1)*pitch;
+        }
+        if (!raw || std::abs(static_cast<long long>(pitch))<w*4ULL) {
+            if (twoD) plane->Unlock2D(); else buffer->Unlock();
+            throw std::runtime_error("Invalid video stride");
+        }
+        for (UINT32 y=0;y<h;++y) std::memcpy(top.scanLine(y),raw+static_cast<ptrdiff_t>(y)*pitch,w*4);
+        if (twoD) plane->Unlock2D(); else buffer->Unlock();
+        if (w==cst::Width && h==cst::Height) {
+            for (UINT32 y=0;y<h;++y) std::memcpy(frame.data()+(h-1-y)*w,top.constScanLine(y),w*4);
+        } else {
+            QImage dib(reinterpret_cast<uchar*>(frame.data()),cst::Width,cst::Height,QImage::Format_RGB32);
+            dib.fill(Qt::black);
+            QSize size=top.size().scaled(dib.size(),Qt::KeepAspectRatio);
+            QPainter p(&dib); p.translate(0,cst::Height); p.scale(1,-1);
+            p.drawImage(QRect((dib.width()-size.width())/2,(dib.height()-size.height())/2,size.width(),size.height()),top);
+        }
+        if (++frames>=3 && output.publish(frame) && (frames==3 || frames%10==0))
+            send({{"frames",int(frames)},{"timestamp",double(timestamp)}});
+        if (args.value(6).toUInt() && frames>=args[6].toUInt()) return;
+    }
+}
+}
+int main(int argc,char** argv) {
+    QCoreApplication app(argc,argv);
+    try {
+        check(CoInitializeEx(nullptr,COINIT_MULTITHREADED),"Initialize COM");
+        check(MFStartup(MF_VERSION),"Initialize Media Foundation");
+        run(app.arguments()); MFShutdown(); CoUninitialize(); return 0;
+    } catch (const std::exception& e) { send({{"error",QString::fromLocal8Bit(e.what())}}); return 1; }
+}

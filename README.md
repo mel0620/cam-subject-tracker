@@ -1,15 +1,15 @@
 # Cam Subject Tracker
 
-A native Windows x64 virtual camera for OBS. This build delivers the first two milestones of the [engineering plan](Cam_Subject_Tracker_Build_Plan.md): a C++20/Qt Quick desktop app and a registered DirectShow output with a moving 1080p30 test pattern. The filter supplies standby frames when the publisher closes or crashes and resumes live output on the same OBS source when the publisher returns.
+A native Windows x64 virtual camera for OBS. Select a physical camera in the Qt desktop app to publish its video through **Cam Subject Tracker Camera** at 1080p30. The app remembers the selected camera and mode, monitors its capture worker and retries after device loss. The DirectShow filter supplies standby frames while waiting for fresh video. See the [engineering plan](Cam_Subject_Tracker_Build_Plan.md).
 
 ## Try the camera
 
 1. Install **Cam Subject Tracker Setup.msi** and start **Cam Subject Tracker** from the Start menu.
-2. Select **Start test pattern**. Check the moving marker at the bottom of the color bars.
+2. Select your capture card or webcam in **Select an input camera**. Leave **Automatic format** selected initially. The output monitor shows the live image. To check the output with color bars, stop the camera and select **Start test pattern**.
 3. In OBS, choose **Sources → + → Video Capture Device**. Select **Cam Subject Tracker Camera** and leave the resolution set to **Device Default**.
-4. Stop and restart the pattern. OBS should show the standby marks between live frames. The monitor, camera output and fallback operate locally. Audio uses a separate OBS source.
+4. With **Auto reconnect** enabled, unplug and reattach the selected camera. OBS should show standby and then live video on the same source. Use **Reconnect** to force a fresh session. **Stop** cancels retries. Audio uses a separate OBS source.
 
-The current input is synthetic. The deployment target is Windows 11 x64. Windows 10 compatibility remains unverified. Sony/USB capture, unplug/replug recovery, AI subject selection and automatic framing follow the Windows 11 OBS acceptance gate.
+The deployment target is Windows 11 x64. The OsmoPocket4 has passed physical capture and OBS passthrough tests. Windows 10, the church Sony HDMI chain, and hardware-specific HDMI signal-loss behavior remain unverified. This version supplies a wide shot. AI subject selection and digital framing are pending.
 
 ## Build and package
 
@@ -26,6 +26,7 @@ Bootstrap downloads the pinned dependencies to `.build-tools/`. The build comman
 | Build output | Purpose |
 |---|---|
 | `cam_tracker.exe` | Desktop output monitor and start/stop control |
+| `camera_input.exe` | Media Foundation enumeration, format negotiation and capture worker |
 | `CamSubjectCamera.dll` | x64 DirectShow camera consumed by OBS |
 | `test_frame_producer.exe` | Standalone moving-pattern publisher, Ctrl+C to stop |
 | `virtual_cam_probe.exe` | Device discovery, format, sample delivery and restart checks |
