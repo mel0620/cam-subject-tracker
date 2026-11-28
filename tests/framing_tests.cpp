@@ -187,4 +187,49 @@ TEST(Framing, AmbiguousReappearanceKeepsTheOriginalLockLost) {
     EXPECT_TRUE(framing.manual());
     EXPECT_EQ(framing.target(),locked.box);
 }
+TEST(Framing, RemembersSelectedPersonAcrossLongerOcclusionAndStageMovement) {
+    const auto start = cst::TrackingClock::now();
+    cst::ClothingColors selectedColors{}, differentColors{};
+    selectedColors[16]=1;
+    differentColors[21]=1;
+    const cst::Detection selected{{0.14,0.22,0.14,0.43},0.96f,selectedColors};
+    const cst::Detection distractor{{0.19,0.22,0.14,0.43},0.98f,differentColors};
+    const cst::Detection returns{{0.63,0.21,0.14,0.43},0.79f,selectedColors};
+    cst::Framing framing;
+    framing.lock(selected,start);
+    for (auto t : {1s,5s,10s}) framing.update({start+t,{distractor},{}});
+    EXPECT_TRUE(framing.manual());
+    EXPECT_FALSE(framing.hasTarget(start+10s));
+    for (int i=0; i<4; ++i)
+        framing.update({start+11s+i*200ms,{distractor,returns},{}});
+    EXPECT_FALSE(framing.hasTarget(start+11600ms));
+    framing.update({start+11800ms,{distractor,returns},{}});
+    EXPECT_TRUE(framing.hasTarget(start+11800ms));
+    EXPECT_EQ(framing.target(),returns.box);
+}
+TEST(Framing, HoldsTheLockedShotAndFollowsWeakConsistentDetections) {
+    const auto start = cst::TrackingClock::now();
+    cst::ClothingColors clothing{};
+    clothing[0]=1;
+    const cst::Detection selected{{0.22,0.26,0.15,0.42},0.92f,clothing};
+    const cst::Detection partlyHidden{{0.25,0.24,0.15,0.44},0.33f,clothing};
+    cst::Framing framing;
+    framing.lock(selected,start);
+    const QSize size(1920,1080);
+    for (int i=0; i<100; ++i) {
+        const auto now=start+i*33ms;
+        if (i%4==0) framing.update({now,{i<35 ? selected : partlyHidden},{}});
+        framing.crop(size,1.65,true,now);
+    }
+    EXPECT_TRUE(framing.hasTarget(start+3300ms));
+    EXPECT_EQ(framing.target(),partlyHidden.box);
+    QRectF held;
+    for (int i=100; i<160; ++i) {
+        const auto crop = framing.crop(size,1.65,true,start+i*33ms);
+        if (i==122) held=crop;
+        if (i>122) EXPECT_EQ(crop,held);
+    }
+    EXPECT_FALSE(framing.hasTarget(start+5s));
+    EXPECT_TRUE(framing.manual());
+}
 }

@@ -68,7 +68,7 @@ public:
             for (int i = 0; i < level.count; ++i) {
                 const auto* scores = level.scores+i*80;
                 const float score = scores[0];
-                if (score < 0.44f || score < *std::max_element(scores+1,scores+80)) continue;
+                if (score < 0.28f || score < *std::max_element(scores+1,scores+80)) continue;
                 const auto* distances = level.offsets+i*32;
                 const double x = (i % level.columns)*level.stride + (level.stride-1)*0.5;
                 const double y = (i / level.columns)*level.stride + (level.stride-1)*0.5;
@@ -76,7 +76,7 @@ public:
                     QPointF(x+offset(distances+16)*level.stride,y+offset(distances+24)*level.stride)).intersected(QRectF(content));
                 QRectF normalized((rectangle.x()-content.x())/content.width(), (rectangle.y()-content.y())/content.height(),
                     rectangle.width()/content.width(),rectangle.height()/content.height());
-                if (normalized.width()>0.025 && normalized.height()>0.07) candidates.push_back({normalized,score});
+                if (normalized.width()>0.018 && normalized.height()>0.055) candidates.push_back({normalized,score});
             }
         }
         if (!decoded) throw std::runtime_error("Unexpected NanoDet output layout");
@@ -94,7 +94,7 @@ public:
                 person.clothing = clothingColors(image, person.box);
                 people.push_back(std::move(person));
             }
-            if (people.size()==8) break;
+            if (people.size()==MaxPeople) break;
         }
         return people;
     }
@@ -112,8 +112,16 @@ private:
                 const int col = std::clamp(int(image.width() * (box.x() + box.width() * (0.28 + 0.44*x/samples))),
                                            0, image.width()-1);
                 const auto pixel = pixels[col];
-                const int bin = (qRed(pixel)/64)*16 + (qGreen(pixel)/64)*4 + qBlue(pixel)/64;
-                colors[bin] += 1.f/(samples*samples);
+                // Distribute the sample between neighboring bins so a change
+                // in exposure or LED color does not abruptly change the match.
+                const float r = qRed(pixel)*3.f/255, g = qGreen(pixel)*3.f/255, b = qBlue(pixel)*3.f/255;
+                const int red = std::min(int(r),2), green = std::min(int(g),2), blue = std::min(int(b),2);
+                for (int dr=0; dr<=1; ++dr) for (int dg=0; dg<=1; ++dg) for (int db=0; db<=1; ++db) {
+                    const float weightR = dr ? r-red : 1-(r-red);
+                    const float weightG = dg ? g-green : 1-(g-green);
+                    const float weightB = db ? b-blue : 1-(b-blue);
+                    colors[(red+dr)*16 + (green+dg)*4 + blue+db] += weightR*weightG*weightB/(samples*samples);
+                }
             }
         }
         return colors;

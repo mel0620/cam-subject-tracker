@@ -1,4 +1,5 @@
 #include "CameraInput.hpp"
+#include "Tracking.hpp"
 #include <QCoreApplication>
 #include <QDir>
 #include <QJsonDocument>
@@ -170,11 +171,13 @@ void CameraInput::setPicking(bool enabled) {
     emit trackingChanged();
 }
 void CameraInput::lockPerson(int frame, int index) {
-    if (!worker_ || !tracking_ || !live_ || picking_!=pickerReady_) return;
+    if (!worker_ || !tracking_ || !live_ || picking_!=pickerReady_ || selectionPending_) return;
     personFrame_=frame; personIndex_=index; ++selection_;
     selectionPending_=true;
     writeControls();
+    emit trackingChanged();
 }
+int CameraInput::subjectCapacity() const { return cst::MaxPeople; }
 void CameraInput::resetSubject() {
     personFrame_=personIndex_=-1; ++selection_;
     selectionPending_=false;

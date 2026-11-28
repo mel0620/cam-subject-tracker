@@ -11,6 +11,8 @@
 namespace cst {
 using TrackingClock = std::chrono::steady_clock;
 using ClothingColors = std::array<float,64>;
+inline constexpr float SelectableConfidence = 0.44f;
+inline constexpr int MaxPeople = 24;
 struct Detection { QRectF box; float confidence; std::optional<ClothingColors> clothing; };
 struct TrackingResult {
     TrackingClock::time_point time{};
@@ -40,6 +42,7 @@ public:
     bool hasTarget(TrackingClock::time_point now) const;
     bool manual() const { return manual_; }
 private:
+    void updateLocked(const TrackingResult& result);
     struct Goal {
         double value{};
         int direction{};
@@ -50,8 +53,9 @@ private:
     };
     QRectF person_;
     QRectF reacquiring_;
-    TrackingClock::time_point reacquireSince_{};
-    std::optional<ClothingColors> lockedClothing_;
+    TrackingClock::time_point reacquireSince_{}, lastReacquireSeen_{};
+    std::optional<ClothingColors> lockedClothing_, recentClothing_;
+    QPointF velocity_;
     QRectF panReference_, tiltReference_;
     TrackingClock::time_point lastSeen_{}, lastFrame_{}, lastGoalUpdate_{};
     double x_ = 0.5, y_ = 0.5, scale_ = 1;

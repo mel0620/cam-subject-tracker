@@ -41,9 +41,11 @@ void CameraTracking::readControls() {
         return snapshot.frame==frame;
     });
     const auto now=TrackingClock::now();
-    if (selected!=snapshots_.end() && now-selected->time<std::chrono::milliseconds(1350) &&
-        static_cast<size_t>(index)<selected->people.size()) {
-        framing_.lock(selected->people[index],now);
+    if (selected!=snapshots_.end() && now-selected->time<std::chrono::seconds(2) &&
+        static_cast<size_t>(index)<selected->people.size() && selected->people[index].confidence>=SelectableConfidence) {
+        framing_.lock(selected->people[index],selected->time);
+        for (auto next=std::next(selected); next!=snapshots_.end(); ++next)
+            framing_.update({next->time,next->people,{}});
         selectionAccepted_=true;
     }
 }
@@ -63,7 +65,7 @@ QRectF CameraTracking::process(const QImage& source) {
             result_=std::move(*fresh);
             framing_.update(*result_);
             snapshots_.push_back({++selectionFrame_,result_->time,result_->people});
-            if (snapshots_.size()>12) snapshots_.pop_front();
+            if (snapshots_.size()>20) snapshots_.pop_front();
         }
     }
     return framing_.crop(source.size(),zoom_,enabled_,now,movementThreshold_,centerSubject_);
@@ -79,6 +81,7 @@ QJsonObject CameraTracking::report(const QRectF& crop, QSize source, QSize outpu
         for (size_t i=0; i<result_->people.size(); ++i) {
             const auto& detection = result_->people[i];
             auto box=detection.box;
+            if (detection.confidence < SelectableConfidence) continue;
             QRectF raw(box.x()*source.width(),box.y()*source.height(),box.width()*source.width(),box.height()*source.height());
             const auto clipped=raw.intersected(visible);
             if (clipped.isEmpty()) continue;
@@ -97,7 +100,7 @@ QJsonObject CameraTracking::report(const QRectF& crop, QSize source, QSize outpu
     else if (!error_.isEmpty()) status="Detector unavailable · wide shot";
     else if (!result_) status="Starting person detection";
     else if (following) status=framing_.manual() ? "Subject locked" : "Following person";
-    else if (framing_.manual()) status="Locked subject out of view";
+    else if (framing_.manual()) status="Subject locked · waiting for the same person";
     else if (boxes.size()>1) status="Select a person in the preview";
     else status="Looking for a person";
     return {{"trackingStatus",status},{"trackingError",enabled_ ? error_ : QString{}},{"boxes",boxes},

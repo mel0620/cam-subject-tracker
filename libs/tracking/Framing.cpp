@@ -17,6 +17,7 @@ double colorMatch(const std::optional<ClothingColors>& locked, const std::option
     return similarity;
 }
 constexpr auto Hold = std::chrono::milliseconds(750);
+constexpr auto LockedHold = std::chrono::milliseconds(2400);
 constexpr auto ConfirmMovement = std::chrono::milliseconds(550);
 constexpr auto ConfirmZoom = std::chrono::milliseconds(1100);
 
@@ -63,6 +64,8 @@ void Framing::reset() {
     manual_ = false;
     goalsSeeded_ = false;
     lockedClothing_.reset();
+    recentClothing_.reset();
+    velocity_ = {};
     reacquiring_ = {};
 }
 bool Framing::hasTarget(TrackingClock::time_point now) const {
@@ -72,50 +75,115 @@ void Framing::lock(const Detection& detection, TrackingClock::time_point time) {
     person_ = detection.box;
     lastSeen_ = time;
     lockedClothing_ = detection.clothing;
+    recentClothing_ = detection.clothing;
+    velocity_ = {};
     reacquiring_ = {};
     manual_ = true;
     goalsSeeded_ = false;
 }
 void Framing::update(const TrackingResult& result) {
+    if (manual_) { updateLocked(result); return; }
     const Detection* best{};
     double score = -1;
     double second = -1;
     const auto age = result.time - lastSeen_;
-    const bool searching = manual_ && age > Hold;
+    const Detection* onlyPerson{};
+    int visiblePeople{};
+    for (const auto& detection : result.people) {
+        if (detection.confidence < SelectableConfidence) continue;
+        onlyPerson = &detection;
+        ++visiblePeople;
+    }
     if (!person_.isEmpty()) {
         for (const auto& detection : result.people) {
+            if (detection.confidence < SelectableConfidence) continue;
             const double iou = overlapRatio(person_, detection.box);
             const double movement = distance(detection.box.center(), person_.center());
-            const double similarity = colorMatch(lockedClothing_, detection.clothing);
-            if (searching) {
-                if (age > std::chrono::seconds(4) || similarity < 0.72 || movement > 0.20) continue;
-            } else if (age > Hold || (iou < 0.12 && movement > 0.075) ||
-                       (lockedClothing_ && similarity < 0.50)) {
-                continue;
-            }
-            // During reacquisition, color evidence matters more than which
-            // person happens to be closest to the last position.
-            const double rank = searching ? similarity - 0.4*movement : iou - movement + 0.8*similarity;
+            if (age > Hold || (iou < 0.12 && movement > 0.075)) continue;
+            const double rank = iou - movement;
             if (rank > score) { second = score; score = rank; best = &detection; }
             else if (rank > second) second = rank;
         }
-        if (second > -1 && score - second < (searching ? 0.16 : 0.13)) best = nullptr;
-        if (!best && !manual_ && age > std::chrono::seconds(3)) person_ = {};
+        if (second > -1 && score - second < 0.13) best = nullptr;
+        if (!best && age > std::chrono::seconds(3)) person_ = {};
     }
-    if (searching) {
-        if (!best) { reacquiring_ = {}; return; }
-        if (reacquiring_.isEmpty() || overlapRatio(reacquiring_,best->box) < 0.35) {
-            reacquireSince_ = result.time;
-        }
-        reacquiring_ = best->box;
-        if (result.time - reacquireSince_ < std::chrono::milliseconds(300)) return;
-        reacquiring_ = {};
-    }
-    if (!best && person_.isEmpty() && !manual_ && result.people.size() == 1) best = &result.people.front();
+    if (!best && person_.isEmpty() && visiblePeople == 1) best = onlyPerson;
     if (best) {
         person_ = best->box;
         lastSeen_ = result.time;
     }
+}
+void Framing::updateLocked(const TrackingResult& result) {
+    using Seconds = std::chrono::duration<double>;
+    if (result.time <= lastSeen_) return;
+    const auto age = result.time - lastSeen_;
+    const double elapsed = Seconds(age).count();
+    const bool searching = age > Hold;
+    const QPointF displacement = velocity_ * std::clamp(elapsed,0.0,0.6);
+    const auto predicted = person_.translated(displacement);
+    const Detection* best{};
+    double bestScore = -1, runnerUp = -1, bestSimilarity = 0, bestDistance = 0;
+    for (const auto& candidate : result.people) {
+        const double movement = distance(candidate.box.center(),predicted.center());
+        const double overlap = overlapRatio(predicted,candidate.box);
+        const double original = colorMatch(lockedClothing_,candidate.clothing);
+        const double similarity = std::max(original,0.92*colorMatch(recentClothing_,candidate.clothing));
+        const bool weakDetection = candidate.confidence < SelectableConfidence;
+        const bool extendedSearch = age > std::chrono::seconds(4) || movement > 0.20;
+        if (searching) {
+            if (weakDetection || similarity < (extendedSearch ? 0.83 : 0.69)) continue;
+        } else {
+            if (overlap < 0.10 && movement > 0.125) continue;
+            if (lockedClothing_ && similarity < (weakDetection ? 0.76 : 0.48)) continue;
+            if (weakDetection && (!lockedClothing_ || movement > 0.07)) continue;
+        }
+        const double scale = std::abs(std::log(candidate.box.height()/person_.height()));
+        if (scale > (searching ? 0.92 : 0.70)) continue;
+        const double score = searching
+            ? similarity - 0.20*movement - 0.12*scale
+            : 0.62*overlap + 0.90*similarity - 0.75*movement - 0.18*scale;
+        if (score > bestScore) {
+            runnerUp = bestScore;
+            bestScore = score;
+            best = &candidate;
+            bestSimilarity = similarity;
+            bestDistance = movement;
+        } else {
+            runnerUp = std::max(runnerUp,score);
+        }
+    }
+    if (!best || (runnerUp >= 0 && bestScore-runnerUp < (searching ? 0.15 : 0.12))) {
+        reacquiring_ = {};
+        return;
+    }
+    if (searching) {
+        if (reacquiring_.isEmpty() || result.time-lastReacquireSeen_>std::chrono::milliseconds(550) ||
+            overlapRatio(reacquiring_,best->box) < 0.22) reacquireSince_=result.time;
+        reacquiring_=best->box;
+        lastReacquireSeen_=result.time;
+        const auto confirmation = age > std::chrono::seconds(4) || bestDistance > 0.20
+            ? std::chrono::milliseconds(750) : std::chrono::milliseconds(350);
+        if (result.time-reacquireSince_ < confirmation) return;
+        goalsSeeded_ = false;
+    }
+    const auto movement = (best->box.center()-person_.center())/elapsed;
+    velocity_ = searching ? QPointF{} : velocity_*0.65 + movement*0.35;
+    velocity_.setX(std::clamp(velocity_.x(),-0.65,0.65));
+    velocity_.setY(std::clamp(velocity_.y(),-0.65,0.65));
+    // Adapt only on clear, uncontested frames and retain the original selection
+    // as a reference. An occluder or marginal detection cannot retrain the lock.
+    if (!searching && recentClothing_ && bestSimilarity >= 0.73 &&
+        best->confidence >= SelectableConfidence && bestScore-runnerUp >= 0.22 &&
+        best->clothing && overlapRatio(predicted,best->box) >= 0.35 &&
+        std::none_of(result.people.begin(),result.people.end(),[best](const auto& other) {
+            return &other!=best && other.confidence>=SelectableConfidence && overlapRatio(other.box,best->box)>0.25;
+        })) {
+        for (size_t i=0; i<recentClothing_->size(); ++i)
+            (*recentClothing_)[i] = 0.86f*(*recentClothing_)[i] + 0.14f*(*best->clothing)[i];
+    }
+    person_=best->box;
+    lastSeen_=result.time;
+    reacquiring_={};
 }
 QRectF Framing::crop(QSize source, double zoom, bool enabled, TrackingClock::time_point now,
                     double movementThreshold, bool centerSubject) {
@@ -162,6 +230,11 @@ QRectF Framing::crop(QSize source, double zoom, bool enabled, TrackingClock::tim
         desiredX = pan_.value;
         desiredY = tilt_.value;
         desiredScale = zoom_.value;
+    } else if (manual_ && goalsSeeded_ && now-lastSeen_ <= LockedHold) {
+        desiredX = x_;
+        desiredY = y_;
+        desiredScale = scale_;
+        panVelocity_ = tiltVelocity_ = zoomVelocity_ = 0;
     } else {
         goalsSeeded_ = false;
     }

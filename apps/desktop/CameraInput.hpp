@@ -29,6 +29,8 @@ class CameraInput final : public QObject {
     Q_PROPERTY(bool picking READ picking WRITE setPicking NOTIFY trackingChanged)
     Q_PROPERTY(bool pickerReady READ pickerReady NOTIFY trackingChanged)
     Q_PROPERTY(bool subjectLocked READ subjectLocked NOTIFY trackingChanged)
+    Q_PROPERTY(bool selectionPending READ selectionPending NOTIFY trackingChanged)
+    Q_PROPERTY(int subjectCapacity READ subjectCapacity CONSTANT)
     Q_PROPERTY(QString pickerNotice READ pickerNotice NOTIFY trackingChanged)
 public:
     enum class Startup { Normal, Disabled, Temporary };
@@ -52,6 +54,8 @@ public:
     bool picking() const { return picking_; }
     bool pickerReady() const { return pickerReady_; }
     bool subjectLocked() const { return subjectLocked_; }
+    bool selectionPending() const { return selectionPending_; }
+    int subjectCapacity() const;
     QString pickerNotice() const { return pickerNotice_; }
     void setAutomatic(bool enabled);
     void setTracking(bool enabled);

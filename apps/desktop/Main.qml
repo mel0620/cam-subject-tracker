@@ -341,34 +341,20 @@ Window {
                                     Item {
                                         anchors.fill: monitor
                                         Repeater {
-                                            model: (cameraInput.picking ? selectionMonitor.live : monitor.live) &&
-                                                   cameraInput.active && cameraInput.tracking ? cameraInput.boxes : []
-                                            AbstractButton {
-                                                id: candidate
-                                                required property var modelData
-                                                Accessible.name: "Lock person " + (modelData.personIndex + 1)
-                                                x: modelData.x * monitor.width
-                                                y: modelData.y * monitor.height
-                                                width: modelData.w * monitor.width
-                                                height: modelData.h * monitor.height
-                                                hoverEnabled: true
-                                                onClicked: cameraInput.lockPerson(modelData.personFrame, modelData.personIndex)
-                                                background: Rectangle {
-                                                    color: candidate.hovered || candidate.visualFocus ? Qt.alpha(studio.colors.accent, 0.20) : "transparent"
-                                                    border.width: candidate.modelData.current || candidate.hovered || candidate.visualFocus ? 3 : 2
-                                                    border.color: candidate.modelData.current ? studio.colors.accent : studio.colors.warning
-                                                    radius: 5
-                                                }
-                                                Copy {
-                                                    visible: cameraInput.picking && candidate.width > 27 && candidate.height > 22
-                                                    text: candidate.modelData.personIndex + 1
-                                                    color: studio.colors.warning
-                                                    x: 5
-                                                    y: 3
-                                                    font.weight: Font.DemiBold
-                                                    style: Text.Outline
-                                                    styleColor: studio.colors.canvas
-                                                }
+                                            // Keep delegates alive as detections refresh so a box
+                                            // can still receive the click that started on it.
+                                            model: cameraInput.subjectCapacity
+                                            SubjectBox {
+                                                required property int index
+                                                detection: cameraInput.active && cameraInput.tracking &&
+                                                           (cameraInput.picking ? selectionMonitor.live : monitor.live)
+                                                           ? (cameraInput.boxes[index] || null) : null
+                                                enabled: !cameraInput.selectionPending
+                                                accent: studio.colors.accent
+                                                warning: studio.colors.warning
+                                                outline: studio.colors.canvas
+                                                showNumber: cameraInput.picking
+                                                onSubjectSelected: (frame,index) => cameraInput.lockPerson(frame,index)
                                             }
                                         }
                                     }
@@ -539,7 +525,7 @@ Window {
                                 Layout.topMargin: 3
                                 Detail {
                                     Layout.fillWidth: true
-                                    text: cameraInput.pickerNotice || (cameraInput.picking ? "Click the person you want to follow."
+                                    text: cameraInput.selectionPending ? "Locking selected person…" : cameraInput.pickerNotice || (cameraInput.picking ? "Click the person you want to follow."
                                           : cameraInput.active && cameraInput.trackingStatus.length
                                           ? cameraInput.trackingStatus : "Lock onto one person in a group.")
                                 }
@@ -550,7 +536,7 @@ Window {
                                     text: cameraInput.picking ? "Cancel"
                                           : cameraInput.subjectLocked ? "Change subject" : "Select subject"
                                     primary: !cameraInput.picking
-                                    enabled: monitor.live && cameraInput.active && cameraInput.tracking
+                                    enabled: monitor.live && cameraInput.active && cameraInput.tracking && !cameraInput.selectionPending
                                     onClicked: cameraInput.picking = !cameraInput.picking
                                 }
                                 Action {
