@@ -46,6 +46,10 @@ All 19 native tests passed. Tests checked the theme menu, saved preferences, tem
 
 Native tests cover a mouse click across a preview update, weaker detections of a partly hidden locked subject, retaining the selected subject through a longer obstruction, and reacquiring them elsewhere in the frame. The two-person fixture verifies selection and unlock with the model and control protocol. Live crowded-stage testing remains pending.
 
+## Production controls in build 0.5.0
+
+All 24 native tests passed. The desktop test verified service profile restore and signed audio offsets. The real-detector fixture verified left/right stage filtering, held framing, preset recall, and subject recovery after restarting the worker. Windows Media Foundation found the generated clap peak in an MP4 with AAC audio. A live church rehearsal with the Pocket 4 or Sony capture card is still pending.
+
 The smoke and soak harnesses use OBS itself or its installed capture module. They use scoped per-user test registration when exercising a development build. Machine-wide deployment is exercised separately through the MSI lifecycle test. The repository includes a Windows CI job; its remote run status must be checked after pushing to a GitHub repository.
 
 ## Release gate

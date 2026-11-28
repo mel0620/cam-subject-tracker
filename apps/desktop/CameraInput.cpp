@@ -1,5 +1,5 @@
 #include "CameraInput.hpp"
-#include "Tracking.hpp"
+#include "Director.hpp"
 #include <QCoreApplication>
 #include <QDir>
 #include <QJsonDocument>
@@ -12,6 +12,7 @@
 #include <ksmedia.h>
 
 CameraInput::CameraInput(Startup startup,QObject* parent) : QObject(parent),testing_(startup!=Startup::Normal) {
+    shotPresets_=cst::DefaultShots;
     exe_=QCoreApplication::applicationDirPath()+"/camera_input.exe";
     retry_.setSingleShot(true); debounce_.setSingleShot(true);
     connect(&retry_,&QTimer::timeout,this,&CameraInput::start);
@@ -50,12 +51,10 @@ CameraInput::CameraInput(Startup startup,QObject* parent) : QObject(parent),test
     if (!testing_ && file.open(QIODevice::ReadOnly)) {
         auto o=QJsonDocument::fromJson(file.readAll()).object();
         if (o["schema"].toInt()==1) {
-            link_=o["link"].toString(); hardwareKey_=o["hardwareKey"].toString(); mode_=o["mode"].toString("auto");
+            readSettings(o);
             active_=o["active"].toBool() && !link_.isEmpty(); auto_=o["reconnect"].toBool(true);
-            tracking_=o["tracking"].toBool(true);
-            maxZoom_=std::clamp(o["maxZoom"].toDouble(1.65),1.0,2.0);
-            movementThreshold_=std::clamp(o["movementThreshold"].toDouble(1.0),0.65,1.40);
-            centerSubject_=o["centerSubject"].toBool();
+            profiles_=o["profiles"].toObject();
+            profileName_=o["profileName"].toString();
         }
     }
     CM_NOTIFY_FILTER filter{}; filter.cbSize=sizeof(filter); filter.FilterType=CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE;
@@ -96,9 +95,12 @@ void CameraInput::save() {
     if (testing_) return;
     QSaveFile f(settingsPath());
     if (f.open(QIODevice::WriteOnly)) {
-        f.write(QJsonDocument(QJsonObject{{"schema",1},{"link",link_},{"hardwareKey",hardwareKey_},{"mode",mode_},
-            {"active",active_},{"reconnect",auto_},{"tracking",tracking_},{"maxZoom",maxZoom_},
-            {"movementThreshold",movementThreshold_},{"centerSubject",centerSubject_}}).toJson());
+        auto settings=inputSettings();
+        settings["schema"]=1;
+        settings["active"]=active_;
+        settings["profiles"]=profiles_;
+        settings["profileName"]=profileName_;
+        f.write(QJsonDocument(settings).toJson());
         f.commit();
     }
 }
@@ -127,7 +129,9 @@ void CameraInput::writeControls() {
     if (!file.open(QIODevice::WriteOnly)) return;
     file.write(QJsonDocument(QJsonObject{{"revision",++revision_},{"selection",selection_},
         {"enabled",tracking_},{"zoom",maxZoom_},{"movementThreshold",movementThreshold_},{"centerSubject",centerSubject_},
-        {"picking",picking_},{"personFrame",personFrame_},{"personIndex",personIndex_}}).toJson(QJsonDocument::Compact));
+        {"picking",picking_},{"zoneEditing",editingZone_},{"stageZone",cst::encodeRect(stageZone_)},
+        {"shotMode",shotMode_},{"shotCrop",cst::encodeRect(shotCrop_)},{"restoreLock",recoveryLock_},
+        {"personFrame",personFrame_},{"personIndex",personIndex_}}).toJson(QJsonDocument::Compact));
     file.commit();
 }
 void CameraInput::clearTracking() {
@@ -135,6 +139,7 @@ void CameraInput::clearTracking() {
     appliedZoom_=1;
     trackingStatus_.clear();
     picking_=pickerReady_=subjectLocked_=selectionPending_=false;
+    editingZone_=false;
     pickerNotice_.clear();
     personFrame_=personIndex_=-1;
     ++selection_;
@@ -143,6 +148,7 @@ void CameraInput::clearTracking() {
 void CameraInput::setTracking(bool enabled) {
     if (tracking_==enabled) return;
     tracking_=enabled;
+    recoveryLock_={};
     clearTracking();
     writeControls();
     save();
@@ -163,7 +169,7 @@ void CameraInput::setCenterSubject(bool enabled) {
     emit trackingChanged();
 }
 void CameraInput::setPicking(bool enabled) {
-    if (picking_==enabled || (enabled && (!worker_ || !tracking_ || !live_))) return;
+    if (picking_==enabled || (enabled && (!worker_ || !tracking_ || !live_ || editingZone_))) return;
     picking_=enabled;
     boxes_.clear();
     pickerNotice_.clear();
@@ -171,7 +177,7 @@ void CameraInput::setPicking(bool enabled) {
     emit trackingChanged();
 }
 void CameraInput::lockPerson(int frame, int index) {
-    if (!worker_ || !tracking_ || !live_ || picking_!=pickerReady_ || selectionPending_) return;
+    if (!worker_ || !tracking_ || !live_ || editingZone_ || picking_!=pickerReady_ || selectionPending_) return;
     personFrame_=frame; personIndex_=index; ++selection_;
     selectionPending_=true;
     writeControls();
@@ -182,12 +188,18 @@ void CameraInput::resetSubject() {
     personFrame_=personIndex_=-1; ++selection_;
     selectionPending_=false;
     pickerNotice_.clear();
+    recoveryLock_={};
     writeControls();
 }
 void CameraInput::selectCamera(const QString& link) {
     if (link.isEmpty()) return;
-    if (link!=link_) { mode_="auto"; modes_.clear(); }
     for (const auto& v : devices_) if (v.toMap()["link"].toString()==link) {
+        if (link!=link_) {
+            mode_="auto"; modes_.clear();
+            recoveryLock_={};
+            shotMode_.clear();
+            programCrop_=cst::WideShot;
+        }
         hardwareKey_=v.toMap()["hardwareKey"].toString(); link_=link; reconnect(); return;
     }
 }
@@ -197,7 +209,8 @@ void CameraInput::reconnect() {
     closeWorker(); retry_.stop(); attempts_=0; active_=true; save(); start();
 }
 void CameraInput::stop() {
-    active_=false; retry_.stop(); closeWorker(); status_="Camera stopped"; save(); emit changed();
+    active_=false; retry_.stop(); closeWorker(); recoveryLock_={}; shotMode_.clear();
+    status_="Camera stopped"; save(); emit changed(); emit trackingChanged();
 }
 void CameraInput::setAutomatic(bool value) {
     auto_=value;
@@ -229,8 +242,12 @@ void CameraInput::start() {
                 health_.restart(); attempts_=0;
                 if (!live_) { live_=true; status_="Camera live"; emit changed(); }
                 pickerReady_=o["picking"].toBool();
-                boxes_=picking_==pickerReady_ ? o["boxes"].toArray().toVariantList() : QVariantList{};
+                boxes_=(picking_ || editingZone_)==pickerReady_ ? o["boxes"].toArray().toVariantList() : QVariantList{};
                 subjectLocked_=o["subjectLocked"].toBool();
+                programCrop_=cst::decodeShot(o["programCrop"]);
+                previewViewport_=cst::decodeRect(o["sourceViewport"]);
+                const auto lock=o["lockReference"].toObject();
+                if (o["selection"].toInt(-1)==selection_ && cst::decodeLock(lock)) recoveryLock_=lock;
                 if (selectionPending_ && o["selection"].toInt(-1)==selection_) {
                     selectionPending_=false;
                     if (o["selectionAccepted"].toBool()) {

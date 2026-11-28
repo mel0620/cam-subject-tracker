@@ -81,6 +81,14 @@ void Framing::lock(const Detection& detection, TrackingClock::time_point time) {
     manual_ = true;
     goalsSeeded_ = false;
 }
+void Framing::restoreLock(const Detection& detection, TrackingClock::time_point now) {
+    // A new capture session must confirm the subject from fresh frames.
+    lock(detection,now-std::chrono::seconds(5));
+}
+std::optional<Detection> Framing::lockReference() const {
+    if (!manual_ || !lockedClothing_) return std::nullopt;
+    return Detection{person_,1.0f,lockedClothing_};
+}
 void Framing::update(const TrackingResult& result) {
     if (manual_) { updateLocked(result); return; }
     const Detection* best{};
@@ -186,11 +194,12 @@ void Framing::updateLocked(const TrackingResult& result) {
     reacquiring_={};
 }
 QRectF Framing::crop(QSize source, double zoom, bool enabled, TrackingClock::time_point now,
-                    double movementThreshold, bool centerSubject) {
+                    double movementThreshold, bool centerSubject,
+                    std::optional<QRectF> fixedShot, bool hold) {
     using Seconds = std::chrono::duration<double>;
     const double dt = std::clamp(Seconds(now - lastFrame_).count(), 0.001, 0.10);
     lastFrame_ = now;
-    if (!enabled) {
+    if (!enabled && !fixedShot) {
         x_ = y_ = 0.5;
         scale_ = 1;
         panVelocity_ = tiltVelocity_ = zoomVelocity_ = 0;
@@ -198,7 +207,18 @@ QRectF Framing::crop(QSize source, double zoom, bool enabled, TrackingClock::tim
         return {0, 0, double(source.width()), double(source.height())};
     }
     double desiredX = 0.5, desiredY = 0.5, desiredScale = 1;
-    if (hasTarget(now)) {
+    if (fixedShot) {
+        desiredX = fixedShot->center().x();
+        desiredY = fixedShot->center().y();
+        desiredScale = fixedShot->width();
+        goalsSeeded_ = false;
+        if (hold) {
+            x_ = desiredX;
+            y_ = desiredY;
+            scale_ = desiredScale;
+            panVelocity_ = tiltVelocity_ = zoomVelocity_ = 0;
+        }
+    } else if (hasTarget(now)) {
         const double subjectX = person_.center().x();
         const double subjectY = person_.top() + person_.height() * (centerSubject ? 0.5 : 0.42);
         // Hands often expand the detection sideways without the person getting closer.

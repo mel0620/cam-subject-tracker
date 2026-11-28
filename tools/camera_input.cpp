@@ -1,6 +1,7 @@
 #include "frames.hpp"
 #include "CameraTracking.hpp"
 #include "audio_devices.hpp"
+#include "audio_sync.hpp"
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -100,6 +101,13 @@ QString hardwareKey(DEVINST node) {
     return {};
 }
 void run(const QStringList& args) {
+    if (args.value(1)=="--find-clap") {
+        bool valid{};
+        const auto mark=args.value(3).toLongLong(&valid);
+        if (!valid || mark<0 || mark>2147483647) throw std::runtime_error("Enter a valid video time in milliseconds.");
+        send(findClapPeak(args.value(2),mark));
+        return;
+    }
     if (args.value(1)=="--list-audio") {
         QJsonArray audio;
         for (const auto& endpoint : cst::captureEndpoints())

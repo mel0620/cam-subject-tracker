@@ -35,12 +35,15 @@ class Framing {
 public:
     void update(const TrackingResult& result);
     void lock(const Detection& detection, TrackingClock::time_point time);
+    void restoreLock(const Detection& detection, TrackingClock::time_point now);
     void reset();
     QRectF crop(QSize source, double zoom, bool enabled, TrackingClock::time_point now,
-                double movementThreshold = 1.0, bool centerSubject = false);
+                double movementThreshold = 1.0, bool centerSubject = false,
+                std::optional<QRectF> fixedShot = {}, bool hold = false);
     QRectF target() const { return person_; }
     bool hasTarget(TrackingClock::time_point now) const;
     bool manual() const { return manual_; }
+    std::optional<Detection> lockReference() const;
 private:
     void updateLocked(const TrackingResult& result);
     struct Goal {

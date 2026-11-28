@@ -5,6 +5,10 @@
 #include <QElapsedTimer>
 #include <QProcess>
 #include <QTemporaryDir>
+#include <QJsonObject>
+#include <QRectF>
+#include <QUrl>
+#include <array>
 #include <windows.h>
 #include <cfgmgr32.h>
 #include <powrprof.h>
@@ -32,6 +36,15 @@ class CameraInput final : public QObject {
     Q_PROPERTY(bool selectionPending READ selectionPending NOTIFY trackingChanged)
     Q_PROPERTY(int subjectCapacity READ subjectCapacity CONSTANT)
     Q_PROPERTY(QString pickerNotice READ pickerNotice NOTIFY trackingChanged)
+    Q_PROPERTY(QRectF stageZone READ stageZone NOTIFY trackingChanged)
+    Q_PROPERTY(QRectF previewViewport READ previewViewport NOTIFY trackingChanged)
+    Q_PROPERTY(bool editingZone READ editingZone WRITE setEditingZone NOTIFY trackingChanged)
+    Q_PROPERTY(QString shotMode READ shotMode NOTIFY trackingChanged)
+    Q_PROPERTY(QStringList profiles READ profiles NOTIFY profilesChanged)
+    Q_PROPERTY(QString profileName READ profileName NOTIFY profilesChanged)
+    Q_PROPERTY(QString directorMessage READ directorMessage NOTIFY profilesChanged)
+    Q_PROPERTY(bool syncBusy READ syncBusy NOTIFY audioSyncChanged)
+    Q_PROPERTY(QString syncStatus READ syncStatus NOTIFY audioSyncChanged)
 public:
     enum class Startup { Normal, Disabled, Temporary };
     explicit CameraInput(Startup startup,QObject* parent=nullptr);
@@ -57,12 +70,32 @@ public:
     bool selectionPending() const { return selectionPending_; }
     int subjectCapacity() const;
     QString pickerNotice() const { return pickerNotice_; }
+    QRectF stageZone() const { return stageZone_; }
+    QRectF previewViewport() const { return previewViewport_; }
+    bool editingZone() const { return editingZone_; }
+    QString shotMode() const { return shotMode_; }
+    QStringList profiles() const { return profiles_.keys(); }
+    QString profileName() const { return profileName_; }
+    QString directorMessage() const { return directorMessage_; }
+    bool syncBusy() const { return syncBusy_; }
+    QString syncStatus() const { return syncStatus_; }
     void setAutomatic(bool enabled);
     void setTracking(bool enabled);
     void setMaxZoom(double zoom);
     void setMovementThreshold(double threshold);
     void setCenterSubject(bool enabled);
     void setPicking(bool enabled);
+    void setEditingZone(bool enabled);
+    Q_INVOKABLE void setStageZone(const QRectF& zone);
+    Q_INVOKABLE void clearStageZone();
+    Q_INVOKABLE void holdShot();
+    Q_INVOKABLE void resumeTracking();
+    Q_INVOKABLE void recallShot(int slot);
+    Q_INVOKABLE void saveShot(int slot);
+    Q_INVOKABLE void saveProfile(const QString& name);
+    Q_INVOKABLE void loadProfile(const QString& name);
+    Q_INVOKABLE QVariant audioOffset(double videoMs, double audioMs) const;
+    Q_INVOKABLE void scanAudioClap(const QUrl& recording, qint64 videoMs);
     Q_INVOKABLE void lockPerson(int frame, int index);
     Q_INVOKABLE void resetSubject();
     Q_INVOKABLE void refresh();
@@ -73,6 +106,9 @@ public:
 signals:
     void changed();
     void trackingChanged();
+    void profilesChanged();
+    void audioSyncChanged();
+    void audioClapFound(int milliseconds);
 private:
     static DWORD CALLBACK notification(HCMNOTIFICATION,void*,CM_NOTIFY_ACTION,PCM_NOTIFY_EVENT_DATA,DWORD);
     static ULONG CALLBACK powerNotification(void*,ULONG,void*);
@@ -82,6 +118,8 @@ private:
     void save();
     void writeControls();
     void clearTracking();
+    void readSettings(const QJsonObject& settings);
+    QJsonObject inputSettings() const;
     QString settingsPath() const;
     QString exe_,link_,hardwareKey_,mode_="auto",status_="Select an input camera",lastError_;
     QVariantList devices_,modes_;
@@ -102,4 +140,11 @@ private:
     bool picking_{}, pickerReady_{}, subjectLocked_{}, selectionPending_{};
     QString trackingStatus_, pickerNotice_;
     QVariantList boxes_;
+    QRectF stageZone_{0,0,1,1}, previewViewport_{0,0,1,1}, programCrop_{0,0,1,1}, shotCrop_{0,0,1,1};
+    std::array<QRectF,3> shotPresets_;
+    QJsonObject profiles_, recoveryLock_;
+    QString profileName_, directorMessage_, shotMode_;
+    bool editingZone_{};
+    bool syncBusy_{};
+    QString syncStatus_;
 };

@@ -23,6 +23,15 @@ Turn on **Center subject** to place the tracked person in the middle of the OBS 
 
 Use the theme menu at the top of the app to choose **Slate Dark**, **Midnight**, **Light**, or **Warm Light**. Your choice is saved between sessions.
 
+### Live production controls
+
+- **Stage zone** opens the full input locally. Use **Edit zone** and drag around the area you want to track. **Clear** restores full-frame detection.
+- **Hold shot** freezes the crop while the camera continues delivering live video. Choose **Resume tracking** to return control to the tracker.
+- **Wide Stage**, **Pulpit**, and **Center Stage** recall saved crops. **Save preset…** replaces a slot with the current shot. In the app, use **Ctrl+1**, **Ctrl+2**, or **Ctrl+3** for presets, **Ctrl+H** to hold, and **Ctrl+R** to resume. Turn on **Global shot shortcuts** for the corresponding **Ctrl+Alt** shortcuts while OBS has focus.
+- **Service profile** restores a saved camera, format, tracking options, stage zone, and shot presets. **Save profile…** creates a new profile or updates one with the same name.
+- After the same camera reconnects, the app resumes a manual subject lock only after a confident match. The reference lasts for the current app session. **Stop**, **Unlock subject**, and switching cameras clear it.
+- **Check audio sync…** compares the visible clap time with the audio peak in an OBS recording. The app can find the peak in a Windows-readable MP4 or MOV. For other formats, enter both timestamps manually. Apply the calculated offset in OBS Advanced Audio Properties.
+
 The deployment target is Windows 11 x64. Windows 10, the church Sony HDMI chain, and hardware-specific HDMI signal-loss behavior remain unverified.
 
 ## Build and package

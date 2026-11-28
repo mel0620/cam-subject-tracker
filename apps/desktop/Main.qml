@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 import QtQuick.Layouts
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 import CamTracker 1.0
 import "Palettes.js" as Palettes
 
@@ -16,6 +17,9 @@ Window {
     title: "Cam Subject Tracker"
 
     readonly property var colors: Palettes.get(appearance.theme)
+    readonly property bool fullPreview: cameraInput.picking || cameraInput.editingZone
+    readonly property bool directorReady: monitor.live && cameraInput.active
+    readonly property var shotNames: ["Wide Stage", "Pulpit", "Center Stage"]
     readonly property url appIcon: "qrc:/assets/app-icon.png"
 
     component Copy: Text {
@@ -218,6 +222,159 @@ Window {
         FieldLabel { text: parent.value }
     }
 
+    component FormPopup: Popup {
+        padding: 18
+        modal: true
+        focus: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(440, studio.width-32)
+        background: Panel {}
+    }
+
+    component FormField: TextField {
+        id: field
+        Layout.fillWidth: true
+        implicitHeight: 36
+        color: studio.colors.ink
+        placeholderTextColor: studio.colors.muted
+        font.family: uiFont
+        font.pixelSize: 14
+        leftPadding: 10
+        background: Rectangle {
+            radius: 7
+            color: studio.colors.field
+            border.color: field.activeFocus ? studio.colors.accent : studio.colors.line
+        }
+    }
+
+    // Window shortcuts keep the same controls within reach during operation.
+    Shortcut { sequence: "Ctrl+1"; enabled: studio.directorReady && !profilePopup.visible && !presetPopup.visible && !syncPopup.visible; onActivated: cameraInput.recallShot(0) }
+    Shortcut { sequence: "Ctrl+2"; enabled: studio.directorReady && !profilePopup.visible && !presetPopup.visible && !syncPopup.visible; onActivated: cameraInput.recallShot(1) }
+    Shortcut { sequence: "Ctrl+3"; enabled: studio.directorReady && !profilePopup.visible && !presetPopup.visible && !syncPopup.visible; onActivated: cameraInput.recallShot(2) }
+    Shortcut { sequence: "Ctrl+H"; enabled: studio.directorReady && !profilePopup.visible && !presetPopup.visible && !syncPopup.visible; onActivated: cameraInput.holdShot() }
+    Shortcut { sequence: "Ctrl+R"; enabled: studio.directorReady && !profilePopup.visible && !presetPopup.visible && !syncPopup.visible; onActivated: cameraInput.resumeTracking() }
+
+    FormPopup {
+        id: profilePopup
+        onOpened: profileField.forceActiveFocus()
+        contentItem: ColumnLayout {
+            spacing: 11
+            Heading { text: "Save service profile" }
+            Detail { Layout.fillWidth: true; text: "Save the current camera, tracking settings, stage zone, and shot presets under a name." }
+            FormField {
+                id: profileField
+                placeholderText: "e.g. Sunday Service"
+                maximumLength: 64
+                Accessible.name: "Profile name"
+                onAccepted: saveProfileButton.clicked()
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Action { text: "Cancel"; onClicked: profilePopup.close() }
+                Action {
+                    id: saveProfileButton
+                    primary: true
+                    enabled: profileField.text.trim().length > 0
+                    text: cameraInput.profiles.indexOf(profileField.text.trim()) >= 0 ? "Update profile" : "Save profile"
+                    onClicked: {
+                        if (!enabled) return
+                        cameraInput.saveProfile(profileField.text)
+                        profilePopup.close()
+                    }
+                }
+            }
+        }
+    }
+
+    FormPopup {
+        id: presetPopup
+        contentItem: ColumnLayout {
+            spacing: 11
+            Heading { text: "Save current shot" }
+            Detail { Layout.fillWidth: true; text: "Choose which preset to replace with the current crop." }
+            Select {
+                id: targetPreset
+                Layout.fillWidth: true
+                model: studio.shotNames
+                Accessible.name: "Preset to replace"
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Action { text: "Cancel"; onClicked: presetPopup.close() }
+                Action {
+                    text: "Replace preset"
+                    primary: true
+                    enabled: studio.directorReady
+                    onClicked: { cameraInput.saveShot(targetPreset.currentIndex); presetPopup.close() }
+                }
+            }
+        }
+    }
+
+    FormPopup {
+        id: syncPopup
+        readonly property var offset: videoClap.text.length && audioClap.text.length
+                                      ? cameraInput.audioOffset(Number(videoClap.text),Number(audioClap.text)) : undefined
+        contentItem: ColumnLayout {
+            spacing: 11
+            Heading { text: "OBS audio sync check" }
+            Detail {
+                Layout.fillWidth: true
+                text: "Record one clap in OBS. Enter the time when the hands touch, then open the recording to find the audio peak. You can also enter both times manually."
+            }
+            FieldLabel { text: "Video clap time (ms)" }
+            FormField {
+                id: videoClap
+                placeholderText: "e.g. 1250"
+                validator: IntValidator { bottom: 0 }
+                inputMethodHints: Qt.ImhDigitsOnly
+            }
+            Action {
+                text: cameraInput.syncBusy ? "Finding audio peak…" : "Find audio peak in recording…"
+                enabled: videoClap.text.length > 0 && videoClap.acceptableInput && !cameraInput.syncBusy
+                onClicked: syncFile.open()
+            }
+            Detail {
+                Layout.fillWidth: true
+                visible: cameraInput.syncStatus.length > 0
+                text: cameraInput.syncStatus
+            }
+            FieldLabel { text: "Audio clap time (ms)" }
+            FormField {
+                id: audioClap
+                placeholderText: "e.g. 1100"
+                validator: IntValidator { bottom: 0 }
+                inputMethodHints: Qt.ImhDigitsOnly
+            }
+            Heading {
+                Layout.fillWidth: true
+                visible: typeof syncPopup.offset === "number"
+                color: studio.colors.accent
+                text: visible ? "Sync offset  " + (syncPopup.offset > 0 ? "+" : "") + syncPopup.offset + " ms" : ""
+            }
+            Detail {
+                Layout.fillWidth: true
+                visible: videoClap.text.length > 0 && audioClap.text.length > 0
+                text: typeof syncPopup.offset !== "number" ? "Enter valid times from the same clap."
+                    : syncPopup.offset >= 0 ? "Set this offset for the microphone in OBS Advanced Audio Properties."
+                    : "Audio arrives late. Try this negative offset in OBS. If OBS cannot advance the audio far enough, delay the video by " + (-syncPopup.offset) + " ms."
+            }
+            Action { Layout.alignment: Qt.AlignRight; text: "Done"; onClicked: syncPopup.close() }
+        }
+    }
+    FileDialog {
+        id: syncFile
+        title: "Select an OBS recording"
+        nameFilters: ["MP4 and MOV recordings (*.mp4 *.mov *.m4v)", "All files (*)"]
+        onAccepted: cameraInput.scanAudioClap(selectedFile,Number(videoClap.text))
+    }
+    Connections {
+        target: cameraInput
+        function onAudioClapFound(milliseconds) { audioClap.text = String(milliseconds) }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -307,9 +464,9 @@ Window {
                                 spacing: 13
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    Heading { text: cameraInput.picking ? "Select subject" : "Output preview"; Layout.fillWidth: true }
+                                    Heading { text: cameraInput.editingZone ? "Edit stage zone" : cameraInput.picking ? "Select subject" : "Output preview"; Layout.fillWidth: true }
                                     StatusPill {
-                                        label: cameraInput.picking ? "Full-frame preview"
+                                        label: studio.fullPreview ? "Local full-frame preview"
                                                : monitor.live ? (cameraInput.active ? "Live" : "Test pattern") : "Standby"
                                         tone: monitor.live ? studio.colors.accent : studio.colors.muted
                                         tint: monitor.live ? studio.colors.ready : studio.colors.neutral
@@ -329,13 +486,13 @@ Window {
                                         objectName: "monitor"
                                         anchors.fill: parent
                                         anchors.margins: 1
-                                        opacity: live && !cameraInput.picking ? 1 : 0
+                                        opacity: live && !studio.fullPreview ? 1 : 0
                                     }
                                     OutputMonitor {
                                         id: selectionMonitor
                                         selectionPreview: true
                                         anchors.fill: monitor
-                                        visible: cameraInput.picking
+                                        visible: studio.fullPreview
                                         opacity: live ? 1 : 0
                                     }
                                     Item {
@@ -346,7 +503,7 @@ Window {
                                             model: cameraInput.subjectCapacity
                                             SubjectBox {
                                                 required property int index
-                                                detection: cameraInput.active && cameraInput.tracking &&
+                                                detection: !cameraInput.editingZone && cameraInput.active && cameraInput.tracking &&
                                                            (cameraInput.picking ? selectionMonitor.live : monitor.live)
                                                            ? (cameraInput.boxes[index] || null) : null
                                                 enabled: !cameraInput.selectionPending
@@ -358,11 +515,19 @@ Window {
                                             }
                                         }
                                     }
+                                    StageZoneEditor {
+                                        anchors.fill: monitor
+                                        visible: cameraInput.editingZone && selectionMonitor.live
+                                        viewport: cameraInput.previewViewport
+                                        zone: cameraInput.stageZone
+                                        stroke: studio.colors.accent
+                                        onZoneSelected: area => cameraInput.setStageZone(area)
+                                    }
 
                                     ColumnLayout {
                                         anchors.centerIn: parent
                                         width: Math.min(parent.width - 32, 310)
-                                        visible: cameraInput.picking ? !selectionMonitor.live : !monitor.live
+                                        visible: studio.fullPreview ? !selectionMonitor.live : !monitor.live
                                         spacing: 8
                                         Image {
                                             Layout.alignment: Qt.AlignHCenter
@@ -374,13 +539,13 @@ Window {
                                         Heading {
                                             Layout.fillWidth: true
                                             horizontalAlignment: Text.AlignHCenter
-                                            text: cameraInput.picking ? "Opening full-frame preview"
+                                            text: studio.fullPreview ? "Opening full-frame preview"
                                                   : cameraInput.active ? "Waiting for camera" : "No video input"
                                         }
                                         Detail {
                                             Layout.fillWidth: true
                                             horizontalAlignment: Text.AlignHCenter
-                                            text: cameraInput.picking ? "" : cameraInput.active ? cameraInput.status
+                                            text: studio.fullPreview ? "" : cameraInput.active ? cameraInput.status
                                                   : "Choose a camera in Input or start the test pattern."
                                             visible: text.length > 0
                                         }
@@ -412,7 +577,95 @@ Window {
                                 }
                             }
                         }
-
+                        Panel {
+                            Layout.fillWidth: true
+                            implicitHeight: director.implicitHeight + 32
+                            ColumnLayout {
+                                id: director
+                                anchors.fill: parent
+                                anchors.margins: 16
+                                spacing: 10
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Heading { text: "Shot controls"; Layout.fillWidth: true }
+                                    Detail {
+                                        text: cameraInput.shotMode === "hold" ? "Shot held"
+                                              : cameraInput.shotMode === "preset" ? "Preset active" : "Automatic"
+                                    }
+                                    Action {
+                                        text: cameraInput.shotMode === "hold" ? "Resume tracking" : "Hold shot"
+                                        enabled: studio.directorReady
+                                        onClicked: cameraInput.shotMode === "hold" ? cameraInput.resumeTracking() : cameraInput.holdShot()
+                                        ToolTip.visible: hovered
+                                        ToolTip.text: cameraInput.shotMode === "hold" ? "Ctrl+R" : "Ctrl+H"
+                                    }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    Repeater {
+                                        model: studio.shotNames
+                                        Action {
+                                            required property int index
+                                            required property string modelData
+                                            text: modelData
+                                            enabled: studio.directorReady
+                                            onClicked: cameraInput.recallShot(index)
+                                            ToolTip.visible: hovered
+                                            ToolTip.text: "Ctrl+" + (index + 1)
+                                        }
+                                    }
+                                    Action {
+                                        text: "Save preset…"
+                                        enabled: studio.directorReady
+                                        onClicked: presetPopup.open()
+                                    }
+                                }
+                                Action {
+                                    text: "Resume tracking"
+                                    visible: cameraInput.shotMode === "preset"
+                                    onClicked: cameraInput.resumeTracking()
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: "Ctrl+R"
+                                }
+                                Separator {}
+                                SettingSwitch {
+                                    id: globalHotkeys
+                                    text: "Global shot shortcuts"
+                                    checked: directorHotkeys.enabled
+                                    onToggled: {
+                                        directorHotkeys.enabled = checked
+                                        checked = Qt.binding(() => directorHotkeys.enabled)
+                                    }
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: "Ctrl+Alt+1, 2, 3 for presets, H to hold, R to resume."
+                                }
+                                Detail {
+                                    Layout.fillWidth: true
+                                    text: directorHotkeys.status
+                                    visible: text.length > 0
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    FieldLabel { text: "Service profile"; color: studio.colors.muted }
+                                    Select {
+                                        id: profileMenu
+                                        Layout.fillWidth: true
+                                        model: cameraInput.profiles
+                                        currentIndex: model.indexOf(cameraInput.profileName)
+                                        displayText: currentIndex >= 0 ? currentText : "Choose a profile"
+                                        Accessible.name: "Service profile"
+                                        enabled: !monitor.publishing && model.length > 0
+                                        onActivated: index => cameraInput.loadProfile(textAt(index))
+                                    }
+                                    Action {
+                                        text: "Save profile…"
+                                        onClicked: { profileField.text = cameraInput.profileName; profilePopup.open() }
+                                    }
+                                }
+                                Detail { text: cameraInput.directorMessage; visible: text.length > 0 }
+                            }
+                        }
                     }
 
                     Panel {
@@ -525,7 +778,8 @@ Window {
                                 Layout.topMargin: 3
                                 Detail {
                                     Layout.fillWidth: true
-                                    text: cameraInput.selectionPending ? "Locking selected person…" : cameraInput.pickerNotice || (cameraInput.picking ? "Click the person you want to follow."
+                                    text: cameraInput.editingZone ? "Drag around the part of the stage to track."
+                                          : cameraInput.selectionPending ? "Locking selected person…" : cameraInput.pickerNotice || (cameraInput.picking ? "Click the person you want to follow."
                                           : cameraInput.active && cameraInput.trackingStatus.length
                                           ? cameraInput.trackingStatus : "Lock onto one person in a group.")
                                 }
@@ -536,13 +790,31 @@ Window {
                                     text: cameraInput.picking ? "Cancel"
                                           : cameraInput.subjectLocked ? "Change subject" : "Select subject"
                                     primary: !cameraInput.picking
-                                    enabled: monitor.live && cameraInput.active && cameraInput.tracking && !cameraInput.selectionPending
+                                    enabled: studio.directorReady && cameraInput.tracking &&
+                                             !cameraInput.selectionPending && !cameraInput.editingZone
                                     onClicked: cameraInput.picking = !cameraInput.picking
                                 }
                                 Action {
                                     text: "Unlock subject"
                                     visible: cameraInput.subjectLocked && !cameraInput.picking
                                     onClicked: cameraInput.resetSubject()
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                FieldLabel { text: "Stage zone"; color: studio.colors.muted; Layout.fillWidth: true }
+                                Action {
+                                    text: cameraInput.editingZone ? "Cancel" : "Edit zone"
+                                    enabled: studio.directorReady && !cameraInput.picking
+                                    onClicked: {
+                                        cameraInput.editingZone = !cameraInput.editingZone
+                                        if (cameraInput.editingZone) scroll.contentItem.contentY = 0
+                                    }
+                                }
+                                Action {
+                                    text: "Clear"
+                                    enabled: cameraInput.stageZone.width < .999 || cameraInput.stageZone.height < .999
+                                    onClicked: cameraInput.clearStageZone()
                                 }
                             }
                         }
@@ -586,6 +858,7 @@ Window {
                                           ? "Audio Input Capture → " + cameraInput.audioInputs.join(" or ")
                                           : "Add Audio Input Capture and select your camera microphone or capture card."
                                 }
+                                    Action { text: "Check audio sync…"; onClicked: syncPopup.open() }
                             }
                         }
                     }

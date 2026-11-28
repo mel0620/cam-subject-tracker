@@ -232,4 +232,38 @@ TEST(Framing, HoldsTheLockedShotAndFollowsWeakConsistentDetections) {
     EXPECT_FALSE(framing.hasTarget(start+5s));
     EXPECT_TRUE(framing.manual());
 }
+TEST(Framing, AReconnectedLockStaysWideUntilTheSubjectIsConfirmed) {
+    const auto start=cst::TrackingClock::now();
+    cst::ClothingColors colors{}, otherColors{};
+    colors[20]=1;
+    otherColors[25]=1;
+    const cst::Detection saved{{0.13,0.25,0.13,0.41},0.90f,colors};
+    const cst::Detection distractor{saved.box,0.99f,otherColors};
+    const cst::Detection returning{{0.65,0.24,0.13,0.42},0.90f,colors};
+    const QSize source(1920,1080);
+    cst::Framing framing;
+    framing.restoreLock(saved,start);
+    framing.update({start+150ms,{distractor},{}});
+    EXPECT_FALSE(framing.hasTarget(start+150ms));
+    EXPECT_EQ(framing.crop(source,1.65,true,start+150ms),QRectF(0,0,1920,1080));
+    for (int i=0;i<=4;++i)
+        framing.update({start+400ms+i*200ms,{distractor,returning},{}});
+    EXPECT_TRUE(framing.hasTarget(start+1200ms));
+    EXPECT_EQ(framing.target(),returning.box);
+}
+TEST(Framing, ManualPresetsEaseAndHoldFreezesTheExactCrop) {
+    const auto start=cst::TrackingClock::now();
+    const QSize source(1920,1080);
+    cst::Framing framing;
+    const QRectF preset(0.16,0.12,0.62,0.62);
+    QRectF crop;
+    for (int i=0;i<260;++i)
+        crop=framing.crop(source,1.65,false,start+i*33ms,1.0,false,preset);
+    EXPECT_NEAR(crop.x(),preset.x()*source.width(),1);
+    EXPECT_NEAR(crop.width(),preset.width()*source.width(),1);
+    const QRectF frozen(crop.x()/source.width(),crop.y()/source.height(),
+                        crop.width()/source.width(),crop.height()/source.height());
+    EXPECT_EQ(framing.crop(source,1.65,true,start+9s,1.0,false,frozen,true),crop);
+    EXPECT_EQ(framing.crop(source,2.0,true,start+12s,0.65,true,frozen,true),crop);
+}
 }

@@ -41,6 +41,33 @@ private slots:
         QCOMPARE(selection.front().at(0).toInt(),18);
         QCOMPARE(selection.front().at(1).toInt(),2);
     }
+    void dragZoneMapsThroughLetterboxing() {
+        QQuickWindow window;
+        window.resize(400,200);
+        QQmlEngine engine;
+        QQmlComponent component(&engine,QUrl("qrc:/StageZoneEditor.qml"));
+        std::unique_ptr<QObject> editor(component.createWithInitialProperties({
+            {"viewport",QRectF(0.25,0,0.5,1)},{"zone",QRectF(0,0,1,1)},{"stroke",QColor("#58e1ae")},
+        }));
+        QVERIFY2(editor, qPrintable(component.errorString()));
+        auto* item=qobject_cast<QQuickItem*>(editor.get());
+        QVERIFY(item);
+        item->setParentItem(window.contentItem());
+        item->setSize({400,200});
+        QSignalSpy changed(item,SIGNAL(zoneSelected(QRectF)));
+        QVERIFY(changed.isValid());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTest::mousePress(&window,Qt::LeftButton,Qt::NoModifier,QPoint(150,40));
+        QTest::mouseMove(&window,QPoint(270,160));
+        QTest::mouseRelease(&window,Qt::LeftButton,Qt::NoModifier,QPoint(270,160));
+        QCOMPARE(changed.size(),1);
+        const auto zone=changed.front().front().toRectF();
+        QVERIFY(qFuzzyCompare(zone.x(),0.25));
+        QVERIFY(qFuzzyCompare(zone.y(),0.20));
+        QVERIFY(qFuzzyCompare(zone.width(),0.60));
+        QVERIFY(qFuzzyCompare(zone.height(),0.60));
+    }
 };
 QTEST_MAIN(SubjectBoxTest)
 #include "subject_box_test.moc"

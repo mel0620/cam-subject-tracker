@@ -2,6 +2,7 @@
 #include "Monitor.hpp"
 #include "CameraInput.hpp"
 #include "Appearance.hpp"
+#include "DirectorHotkeys.hpp"
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QSysInfo>
@@ -34,6 +35,7 @@ int main(int argc, char *argv[]) {
     adapter.cb = sizeof(adapter);
     CameraInput input(exerciseOutput || smokeTest
         ? CameraInput::Startup::Disabled : CameraInput::Startup::Normal);
+    DirectorHotkeys directorHotkeys(input);
     const QDir appData(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
     const int themeIndex = arguments.indexOf("--theme");
     const auto previewTheme = smokeTest || exerciseOutput
@@ -43,6 +45,7 @@ int main(int argc, char *argv[]) {
     auto *context = engine.rootContext();
     context->setContextProperty("uiFont", uiFont);
     context->setContextProperty("cameraInput",&input);
+    context->setContextProperty("directorHotkeys",&directorHotkeys);
     context->setContextProperty("appearance",&appearance);
     context->setContextProperty("appVersion", app.applicationVersion());
     context->setContextProperty("systemName", QSysInfo::prettyProductName());
@@ -58,6 +61,15 @@ int main(int argc, char *argv[]) {
         if (!monitor || !button || !themeMenu) return 2;
         if (!QMetaObject::invokeMethod(themeMenu, "activated", Q_ARG(int, 2)) ||
             appearance.theme() != "light") return 7;
+        const QRectF testZone(0.12,0.14,0.7,0.68);
+        input.setStageZone(testZone);
+        input.setMaxZoom(2);
+        input.saveProfile("Test service");
+        input.clearStageZone();
+        input.setMaxZoom(1.25);
+        input.loadProfile("Test service");
+        if (input.stageZone()!=testZone || input.maxZoom()!=2 || input.profileName()!="Test service" ||
+            input.audioOffset(1250,1100).toInt()!=150 || input.audioOffset(1100,1250).toInt()!=-150) return 8;
         QObject::connect(monitor, &Monitor::statusChanged, &app,
             [monitor, button, seenLive = false]() mutable {
                 if (!monitor->message().isEmpty()) QCoreApplication::exit(3);

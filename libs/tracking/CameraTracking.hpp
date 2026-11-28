@@ -22,6 +22,9 @@ private:
         std::vector<Detection> people;
     };
     std::deque<SelectionSnapshot> snapshots_;
+    QRectF zone_{0,0,1,1};
+    std::optional<QRectF> fixedShot_, lastCrop_;
+    QString shotMode_;
     TrackingClock::time_point nextSample_{};
     int revision_=-1, selection_=-1, selectionFrame_{};
     bool enabled_{}, centerSubject_{}, picking_{}, selectionAccepted_{};
