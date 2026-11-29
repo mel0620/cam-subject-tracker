@@ -110,12 +110,17 @@ protected:
     HRESULT OnThreadCreate() override {
         wchar_t channel[96]{};
         const DWORD count = GetEnvironmentVariableW(L"CST_PROBE_CHANNEL", channel, ARRAYSIZE(channel));
-        try { frames = std::make_unique<cst::ProgramFrames>(count && count < ARRAYSIZE(channel) ? channel : L"Program"); }
+        const auto* name = count && count < ARRAYSIZE(channel) ? channel : L"Program";
+        try { frames = std::make_unique<cst::ProgramFrames>(name); }
         catch (...) { frames.reset(); }
+        if (GetModuleHandleW(L"obs.dll")) {
+            try { obsActivity = std::make_unique<cst::ObsActivity>(name, cst::ObsActivity::Role::Report); }
+            catch (...) { obsActivity.reset(); }
+        }
         start = Clock::now(); next = 0;
         return S_OK;
     }
-    HRESULT OnThreadDestroy() override { frames.reset(); return S_OK; }
+    HRESULT OnThreadDestroy() override { frames.reset(); obsActivity.reset(); return S_OK; }
     HRESULT FillBuffer(IMediaSample* sample) override {
         using namespace std::chrono;
         const auto elapsed = duration_cast<microseconds>(Clock::now() - start).count();
@@ -133,13 +138,16 @@ protected:
         sample->SetSyncPoint(TRUE);
         sample->SetDiscontinuity(next == 0 || index != next);
         next = index + 1;
-        return sample->SetActualDataLength(cst::FrameBytes);
+        hr = sample->SetActualDataLength(cst::FrameBytes);
+        if (SUCCEEDED(hr) && obsActivity) obsActivity->reportFrame();
+        return hr;
     }
 private:
     using Clock = std::chrono::steady_clock;
     Clock::time_point start;
     LONGLONG next{};
     std::unique_ptr<cst::ProgramFrames> frames;
+    std::unique_ptr<cst::ObsActivity> obsActivity;
 };
 class Camera final : public CSource {
 public:

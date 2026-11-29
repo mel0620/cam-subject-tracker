@@ -35,6 +35,18 @@ std::wstring logonSid() {
     std::unique_ptr<void, LocalFreeDeleter> guard(value);
     return value;
 }
+struct LogonSecurity {
+    std::unique_ptr<void, LocalFreeDeleter> descriptor;
+    SECURITY_ATTRIBUTES attributes{sizeof(SECURITY_ATTRIBUTES), nullptr, FALSE};
+    LogonSecurity() {
+        PSECURITY_DESCRIPTOR raw{};
+        const auto dacl = L"D:P(A;;GA;;;" + logonSid() + L")";
+        if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(dacl.c_str(), SDDL_REVISION_1, &raw, nullptr))
+            fail("IPC permissions");
+        descriptor.reset(raw);
+        attributes.lpSecurityDescriptor = raw;
+    }
+};
 struct Objects {
     std::wstring base;
     Handle mapping;
@@ -53,24 +65,19 @@ struct Publisher::State : Objects {
     Handle lease;
     std::uint64_t epoch{}, sequence{};
     explicit State(const std::wstring& channel) : Objects(channel) {
-        PSECURITY_DESCRIPTOR descriptor{};
-        const auto dacl = L"D:P(A;;GA;;;" + logonSid() + L")";
-        if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(dacl.c_str(), SDDL_REVISION_1,
-                                                                   &descriptor, nullptr)) fail("IPC permissions");
-        std::unique_ptr<void, LocalFreeDeleter> guard(descriptor);
-        SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), descriptor, FALSE};
+        LogonSecurity security;
         // Only the producer holds a lease handle. A crash closes it in the kernel.
-        lease.reset(CreateMutexW(&security, FALSE, (base + L".Producer").c_str()));
+        lease.reset(CreateMutexW(&security.attributes, FALSE, (base + L".Producer").c_str()));
         if (!lease) fail("Create producer lease");
         if (GetLastError() == ERROR_ALREADY_EXISTS) throw std::runtime_error("Another test-pattern publisher is running");
-        mapping.reset(CreateFileMappingW(INVALID_HANDLE_VALUE, &security, PAGE_READWRITE, 0,
+        mapping.reset(CreateFileMappingW(INVALID_HANDLE_VALUE, &security.attributes, PAGE_READWRITE, 0,
                                          sizeof(Ring), (base + L".Frames").c_str()));
         if (!mapping) fail("Create frame mapping");
         view.reset(static_cast<Ring*>(MapViewOfFile(mapping.get(), FILE_MAP_WRITE, 0, 0, sizeof(Ring))));
         if (!view) fail("Map frame ring");
         InterlockedExchange64(&view->latest, 0);
         for (unsigned i = 0; i < Slots; ++i) {
-            locks[i].reset(CreateMutexW(&security, FALSE, lockName(i).c_str()));
+            locks[i].reset(CreateMutexW(&security.attributes, FALSE, lockName(i).c_str()));
             if (!locks[i]) fail("Create slot mutex");
         }
         GUID id{};
@@ -154,5 +161,39 @@ void ProgramFrames::copyTo(std::span<Pixel> pixels) {
         hasFrame_ = false;
         standby(pixels);
     }
+}
+
+struct ObsActivity::State {
+    std::wstring name;
+    Role role;
+    Handle mapping;
+    std::unique_ptr<LONG64, Unmap> tick;
+
+    State(const std::wstring& channel, Role role)
+        : name(objectPrefix(channel) + L".ObsActivity"), role(role) {
+        if (role == Role::Report) {
+            LogonSecurity security;
+            mapping.reset(CreateFileMappingW(INVALID_HANDLE_VALUE, &security.attributes, PAGE_READWRITE,
+                                             0, sizeof(LONG64), name.c_str()));
+            if (mapping) tick.reset(static_cast<LONG64*>(MapViewOfFile(mapping.get(), FILE_MAP_WRITE, 0, 0, sizeof(LONG64))));
+        }
+    }
+
+    void watch() {
+        mapping.reset(OpenFileMappingW(FILE_MAP_READ, FALSE, name.c_str()));
+        if (mapping) tick.reset(static_cast<LONG64*>(MapViewOfFile(mapping.get(), FILE_MAP_READ, 0, 0, sizeof(LONG64))));
+    }
+};
+ObsActivity::ObsActivity(const std::wstring& channel, Role role) : s(std::make_unique<State>(channel, role)) {}
+ObsActivity::~ObsActivity() = default;
+bool ObsActivity::connected() {
+    if (!s->tick && s->role == Role::Watch) s->watch();
+    if (!s->tick) return false;
+    const auto tick = std::atomic_ref<LONG64>(*s->tick).load(std::memory_order_acquire);
+    const auto now = GetTickCount64();
+    return tick > 0 && now - static_cast<ULONGLONG>(tick) <= 500;
+}
+void ObsActivity::reportFrame() {
+    if (s->tick && s->role == Role::Report) InterlockedExchange64(s->tick.get(), GetTickCount64());
 }
 }

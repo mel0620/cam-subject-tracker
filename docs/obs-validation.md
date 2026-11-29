@@ -49,6 +49,8 @@ python tests/obs_capture.py --check-flicker --seconds 12
 
 The refresh probe checks that an incomplete device scan keeps the same worker and frame stream. The OBS probe uses an existing DirectShow registration for discovery. Use `--temporary-registration` when no camera is registered.
 
+Add `--check-obs-status` to verify that the OBS connection status follows the capture source. The test checks the status before opening the source, while OBS receives standby and live samples, and after closing the source with the video publisher still running.
+
 ## Camera audio
 
 Add an **Audio Input Capture** source in the same scene as **Cam Subject Tracker Camera** and choose the camera microphone or HDMI capture-card audio. The app shows the matching Windows input when available. If the entry is missing, check **Windows Settings → System → Sound → Input** for the device. With an HDMI card, also check that the camera sends audio over HDMI.

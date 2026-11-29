@@ -53,4 +53,17 @@ private:
     FrameInfo info_{};
     bool hasFrame_{};
 };
+
+// Receivers report recent sample requests on the same channel as the video.
+class ObsActivity final {
+public:
+    enum class Role { Watch, Report };
+    ObsActivity(const std::wstring& channel, Role role);
+    ~ObsActivity();
+    bool connected();
+    void reportFrame();
+private:
+    struct State;
+    std::unique_ptr<State> s;
+};
 }

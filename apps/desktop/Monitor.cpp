@@ -22,6 +22,8 @@ Monitor::Monitor(QQuickItem* parent) : QQuickPaintedItem(parent), registered_(in
     channel_ = qEnvironmentVariable("CST_PROBE_CHANNEL", "Program").toStdWString();
     try { reader_ = std::make_unique<cst::Reader>(channel_); }
     catch (const std::exception& e) { message_ = QString::fromLocal8Bit(e.what()); }
+    try { obsActivity_ = std::make_unique<cst::ObsActivity>(channel_, cst::ObsActivity::Role::Watch); }
+    catch (const std::exception& e) { log("obs_status_error", QString::fromLocal8Bit(e.what())); }
     connect(&timer_, &QTimer::timeout, this, &Monitor::refresh);
     timer_.start(125);
 }
@@ -62,6 +64,15 @@ void Monitor::togglePattern() {
     emit statusChanged();
 }
 void Monitor::refresh() {
+    if (!selectionPreview_) {
+        const bool connected = obsActivity_ && obsActivity_->connected();
+        if (connected != obsConnected_) { obsConnected_ = connected; emit statusChanged(); }
+        if (++poll_ == 16) {
+            poll_ = 0;
+            const bool value = installed();
+            if (value != registered_) { registered_ = value; emit statusChanged(); }
+        }
+    }
     if (selectionPreview_ && !isVisible()) {
         if (live_) { live_=false; emit statusChanged(); }
         return;
@@ -78,11 +89,6 @@ void Monitor::refresh() {
         update();
     }
     if (live_) update();
-    if (!selectionPreview_ && ++poll_ == 16) {
-        poll_ = 0;
-        bool value = installed();
-        if (value != registered_) { registered_ = value; emit statusChanged(); }
-    }
 }
 void Monitor::paint(QPainter* painter) {
     QImage dib(reinterpret_cast<const uchar*>(frame_.data()), cst::Width, cst::Height, QImage::Format_RGB32);

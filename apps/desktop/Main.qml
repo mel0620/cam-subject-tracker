@@ -488,10 +488,14 @@ Window {
                     elide: Text.ElideRight
                 }
                 StatusPill {
-                    label: studio.width < 760 ? (monitor.registered ? "OBS ready" : "OBS unavailable")
-                           : monitor.registered ? "OBS camera ready" : "OBS registration missing"
-                    tone: monitor.registered ? studio.colors.accent : studio.colors.warning
-                    tint: monitor.registered ? studio.colors.ready : studio.colors.caution
+                    objectName: "obsBadge"
+                    readonly property bool receivingVideo: monitor.obsConnected && monitor.live
+                    readonly property bool needsAttention: !monitor.registered || monitor.obsConnected
+                    label: receivingVideo ? "OBS connected"
+                           : monitor.obsConnected ? "OBS · no video"
+                           : monitor.registered ? "OBS disconnected" : "OBS camera unavailable"
+                    tone: receivingVideo ? studio.colors.accent : needsAttention ? studio.colors.warning : studio.colors.muted
+                    tint: receivingVideo ? studio.colors.ready : needsAttention ? studio.colors.caution : studio.colors.neutral
                 }
                 Select {
                     objectName: "themeMenu"

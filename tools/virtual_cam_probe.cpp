@@ -217,6 +217,10 @@ void runGraph(IBaseFilter* source, bool simulate, const std::wstring& channel) {
 }
 int wmain(int argc, wchar_t** argv) {
     try {
+        if (argc == 3 && std::wstring_view(argv[1]) == L"--obs-connected") {
+            cst::ObsActivity activity(argv[2], cst::ObsActivity::Role::Watch);
+            return activity.connected() ? 0 : 1;
+        }
         if (argc == 3 && std::wstring_view(argv[1]) == L"--hold-slots") {
             LockedSlots blocked(argv[2]);
             std::cout << "Frame slots locked" << std::endl;
@@ -224,7 +228,7 @@ int wmain(int argc, wchar_t** argv) {
             return 0;
         }
         Com com;
-        if (argc != 2) throw std::runtime_error("Usage: virtual_cam_probe --registered | --absent | --self-test | --hold-slots channel");
+        if (argc != 2) throw std::runtime_error("Usage: virtual_cam_probe --registered | --absent | --self-test | --hold-slots channel | --obs-connected channel");
         const std::wstring mode(argv[1]);
         if (mode == L"--self-test") {
             std::wstring channel = L"Probe." + std::to_wstring(GetCurrentProcessId());

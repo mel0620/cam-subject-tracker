@@ -10,12 +10,14 @@ class Monitor : public QQuickPaintedItem {
     Q_PROPERTY(bool publishing READ publishing NOTIFY statusChanged)
     Q_PROPERTY(QString message READ message NOTIFY statusChanged)
     Q_PROPERTY(bool registered READ registered NOTIFY statusChanged)
+    Q_PROPERTY(bool obsConnected READ obsConnected NOTIFY statusChanged)
     Q_PROPERTY(bool selectionPreview READ selectionPreview WRITE setSelectionPreview NOTIFY statusChanged)
 public:
     explicit Monitor(QQuickItem *parent = nullptr);
     ~Monitor() override;
     bool live() const { return live_; }
     bool registered() const { return registered_; }
+    bool obsConnected() const { return obsConnected_; }
     bool publishing() const { return publishing_; }
     QString message() const { return message_; }
     bool selectionPreview() const { return selectionPreview_; }
@@ -30,8 +32,9 @@ private:
     QTimer timer_;
     std::jthread producer_;
     std::unique_ptr<cst::Reader> reader_;
+    std::unique_ptr<cst::ObsActivity> obsActivity_;
     cst::Frame frame_ = cst::Frame(cst::Pixels);
-    bool live_{}, registered_{}, publishing_{};
+    bool live_{}, registered_{}, publishing_{}, obsConnected_{};
     std::wstring channel_;
     QString message_;
     int poll_{};

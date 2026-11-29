@@ -170,7 +170,7 @@ def test(args, stack):
     library = binary / "CamSubjectCamera.dll"
     if args.temporary_registration:
         temporary_registration(stack, library)
-    if args.check_flicker:
+    if args.check_flicker or args.check_obs_status:
         activate_candidate(stack, library)
     channel = f"ObsProbe.{os.getpid()}"
     os.environ["CST_PROBE_CHANNEL"] = channel
@@ -201,6 +201,19 @@ def test(args, stack):
     if result or not api("obs_init_module", BOOL, PTR)(module):
         raise RuntimeError(f"Cannot initialize installed OBS win-dshow ({result})")
 
+    def expect_obs(connected):
+        started = time.monotonic()
+        while True:
+            probe = subprocess.run([binary / "virtual_cam_probe.exe", "--obs-connected", channel],
+                                   creationflags=subprocess.CREATE_NO_WINDOW, capture_output=True, timeout=2)
+            if not probe.stderr and probe.returncode == (0 if connected else 1):
+                return time.monotonic() - started
+            if time.monotonic() - started > 3:
+                raise RuntimeError(f"OBS status did not become {'connected' if connected else 'disconnected'}")
+            time.sleep(0.05)
+
+    if args.check_obs_status:
+        expect_obs(False)
     props = api("obs_get_source_properties", PTR, STR)(b"dshow_input")
     if not props:
         raise RuntimeError("OBS Video Capture Device properties unavailable")
@@ -218,10 +231,11 @@ def test(args, stack):
     source = api("obs_source_create_private", PTR, STR, STR, PTR)(b"dshow_input", b"Camera acceptance", data)
     if not source:
         raise RuntimeError("OBS could not create its capture source")
-    stack.callback(api("obs_source_release", None, PTR), source)
+    source_lifetime = stack.enter_context(ExitStack())
+    source_lifetime.callback(api("obs_source_release", None, PTR), source)
     set_output = api("obs_set_output_source", None, UINT, PTR)
     set_output(0, source)
-    stack.callback(set_output, 0, None)
+    source_lifetime.callback(set_output, 0, None)
     audio = start_audio(api, stack, obs_root, args.audio_name) if args.audio_name else None
 
     lock = threading.Condition()
@@ -289,12 +303,16 @@ def test(args, stack):
         return stop, process
 
     expect("standby")
-    if args.check_flicker:
+    if args.check_flicker or args.check_obs_status:
         verify_candidate_loaded(library)
+    if args.check_obs_status:
+        expect_obs(True)
     stop, process = launch()
     expect("live")
     stop()
     expect("standby")
+    if args.check_obs_status:
+        expect_obs(True)
     _, process = launch()
     expect("live")
     started = time.monotonic()
@@ -336,6 +354,13 @@ def test(args, stack):
     print(json.dumps({"obs": version, "source": CAMERA, "liveSeconds": round(elapsed, 2),
                       "observedFps": round(rate, 2), "markerPositions": len(markers - {-1}),
                       "standbyWhileLive": counts["standby"] - initial["standby"], **counts}), flush=True)
+    if args.check_obs_status:
+        expect_obs(True)
+        source_lifetime.close()
+        disconnected = expect_obs(False)
+        if process.poll() is not None:
+            raise RuntimeError("The video publisher stopped during the OBS disconnect test")
+        print(json.dumps({"obsStatus": "disconnected", "secondsAfterSourceClosed": round(disconnected, 2)}), flush=True)
 
 
 if __name__ == "__main__":
@@ -353,6 +378,8 @@ if __name__ == "__main__":
     parser.add_argument("--temporary-registration", action="store_true")
     parser.add_argument("--check-flicker", action="store_true",
                         help="Use the candidate DLL and check for standby flashes under repeated frame-slot contention")
+    parser.add_argument("--check-obs-status", action="store_true",
+                        help="Check live source activity before opening and after closing the candidate camera in OBS")
     args = parser.parse_args()
     if args.check_video_adjustments and not args.tracking_fixture:
         parser.error("--check-video-adjustments requires --tracking-fixture")

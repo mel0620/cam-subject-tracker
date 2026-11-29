@@ -58,7 +58,8 @@ int main(int argc, char *argv[]) {
         auto* monitor = root->findChild<Monitor*>("monitor");
         auto* button = root->findChild<QObject*>("patternButton");
         auto* themeMenu = root->findChild<QObject*>("themeMenu");
-        if (!monitor || !button || !themeMenu) return 2;
+        auto* obsBadge = root->findChild<QObject*>("obsBadge");
+        if (!monitor || !button || !themeMenu || !obsBadge) return 2;
         if (!QMetaObject::invokeMethod(themeMenu, "activated", Q_ARG(int, 2)) ||
             appearance.theme() != "light") return 7;
         const QRectF testZone(0.12,0.14,0.7,0.68);
@@ -79,16 +80,30 @@ int main(int argc, char *argv[]) {
         if (!qualityPopup || !QMetaObject::invokeMethod(qualityPopup,"open") ||
             !qualityPopup->property("visible").toBool()) return 9;
         QMetaObject::invokeMethod(qualityPopup,"close");
-        QObject::connect(monitor, &Monitor::statusChanged, &app,
-            [monitor, button, seenLive = false]() mutable {
-                if (!monitor->message().isEmpty()) QCoreApplication::exit(3);
-                if (!seenLive && monitor->live()) {
-                    seenLive = true;
+        const auto activity = std::make_shared<cst::ObsActivity>(
+            qEnvironmentVariable("CST_PROBE_CHANNEL").toStdWString(), cst::ObsActivity::Role::Report);
+        auto* checkStatus = new QTimer(&app);
+        QObject::connect(checkStatus, &QTimer::timeout, &app,
+            [monitor, button, obsBadge, activity, phase = 0]() mutable {
+                if (!monitor->message().isEmpty()) { QCoreApplication::exit(3); return; }
+                if (phase == 1 || phase == 2) activity->reportFrame();
+                const auto label = obsBadge->property("label").toString();
+                const auto disconnected = monitor->registered() ? "OBS disconnected" : "OBS camera unavailable";
+                if (phase == 0 && monitor->live()) {
+                    if (label != disconnected || monitor->obsConnected()) { QCoreApplication::exit(10); return; }
+                    phase = 1;
+                } else if (phase == 1 && monitor->obsConnected()) {
+                    if (label != "OBS connected") { QCoreApplication::exit(11); return; }
+                    phase = 2;
                     QMetaObject::invokeMethod(button, "clicked", Qt::QueuedConnection);
-                } else if (seenLive && !monitor->live() && !monitor->publishing()) {
-                    QCoreApplication::exit(0);
+                } else if (phase == 2 && !monitor->live() && !monitor->publishing()) {
+                    if (label != "OBS · no video") { QCoreApplication::exit(12); return; }
+                    phase = 3;
+                } else if (phase == 3 && !monitor->obsConnected()) {
+                    QCoreApplication::exit(label == disconnected ? 0 : 13);
                 }
             });
+        checkStatus->start(50);
         QMetaObject::invokeMethod(button, "clicked", Qt::QueuedConnection);
         QTimer::singleShot(8000, &app, [] { QCoreApplication::exit(4); });
     }

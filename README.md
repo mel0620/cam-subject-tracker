@@ -9,6 +9,8 @@ A native Windows x64 virtual camera for OBS. Select a physical camera in the Qt 
 3. In OBS, choose **Sources → + → Video Capture Device**. Select **Cam Subject Tracker Camera** and leave the resolution set to **Device Default**.
 4. With **Auto reconnect** enabled, unplug and reattach the selected camera. OBS should show standby and then live video on the same source. Use **Reconnect** to force a fresh session. **Stop** cancels retries.
 
+The OBS badge turns green when OBS is pulling live video. **OBS · no video** means the source is open and the tracker is on standby. **OBS disconnected** means OBS is no longer pulling frames from the source.
+
 ### Camera audio in OBS
 
 Keep **Cam Subject Tracker Camera** as your **Video Capture Device**. In the same OBS scene, add **Sources → + → Audio Input Capture** and select the physical camera microphone or HDMI capture-card audio. The app shows the Windows input name under **OBS audio** when it can match it to your camera. Confirm that the source's meter moves in the OBS Audio Mixer.
