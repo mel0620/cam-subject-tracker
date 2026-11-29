@@ -38,6 +38,17 @@ python tests/obs_capture.py --physical-name OsmoPocket4
 
 For the USB cycle, wait for READY, unplug the USB cable, wait for LOSS and reconnect the same device. The probe checks the device identity and waits for fresh frames with a new producer epoch. The OBS check samples pixels in memory without saving physical camera footage. An HDMI-disconnect test requires the HDMI capture card and camera used at the venue.
 
+## Flicker and device refresh
+
+Use the build's Qt SDK bin directory on PATH. The OBS test uses a synthetic source and verifies that the candidate DLL is loaded inside the test process. It forces brief frame-buffer stalls and checks that no standby frames appear during live playback. It also checks that standby appears after the producer stops and that video returns on the same source after restart.
+
+```powershell
+./out/build/bin/camera_recovery_probe.exe --check-refresh
+python tests/obs_capture.py --check-flicker --seconds 12
+```
+
+The refresh probe checks that an incomplete device scan keeps the same worker and frame stream. The OBS probe uses an existing DirectShow registration for discovery. Use `--temporary-registration` when no camera is registered.
+
 ## Camera audio
 
 Add an **Audio Input Capture** source in the same scene as **Cam Subject Tracker Camera** and choose the camera microphone or HDMI capture-card audio. The app shows the matching Windows input when available. If the entry is missing, check **Windows Settings → System → Sound → Input** for the device. With an HDMI card, also check that the camera sends audio over HDMI.

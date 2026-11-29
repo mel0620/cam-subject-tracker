@@ -54,7 +54,11 @@ All 24 native tests passed. The desktop test verified service profile restore an
 
 All 29 native tests passed. The detector fixture confirmed that turning Auto track off gradually returns the live shot to wide. The desktop smoke test checked the quality panel and restored adjustments from a profile. An isolated OBS 33.0.1 session measured 30 fps and confirmed the adjusted brightness and grayscale pixels on the tracking fixture. The new filters are still to be evaluated on the church camera.
 
-The smoke and soak harnesses use OBS itself or its installed capture module. They use scoped per-user test registration when exercising a development build. Machine-wide deployment is exercised separately through the MSI lifecycle test. The repository includes a Windows CI job; its remote run status must be checked after pushing to a GitHub repository.
+## OBS frame continuity in build 0.5.2
+
+All 30 native tests passed on Windows 11. An empty device enumeration left the original capture worker and frame stream active. The DirectShow regression held the shared frame slots and observed continuous live samples, then verified standby and recovery after a publisher restart. OBS 33.0.1 loaded the candidate DLL and measured 30.02 fps over 12.29 seconds with zero standby frames during live playback, including four forced stalls. This used synthetic input. The Pocket 4 and church capture setup were unavailable for live verification.
+
+The smoke and soak harnesses use OBS itself or its installed capture module. They use scoped per-user test registration when exercising a development build on a machine without a registered camera. Machine-wide deployment is exercised separately through the MSI lifecycle test. The repository includes a Windows CI job. Its remote run status must be checked after pushing to a GitHub repository.
 
 ## Release gate
 

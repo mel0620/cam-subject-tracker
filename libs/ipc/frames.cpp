@@ -139,4 +139,20 @@ ReadResult Reader::read(std::span<Pixel> pixels, FrameInfo& info) {
     info = slot.info;
     return ReadResult::live;
 }
+ProgramFrames::ProgramFrames(const std::wstring& channel) : reader_(channel), last_(Pixels) {}
+void ProgramFrames::copyTo(std::span<Pixel> pixels) {
+    if (pixels.size() != Pixels) return;
+    if (reader_.read(pixels, info_) == ReadResult::live) {
+        std::memcpy(last_.data(), pixels.data(), FrameBytes);
+        hasFrame_ = true;
+        return;
+    }
+    const auto now=GetTickCount64();
+    if (hasFrame_ && now - info_.tick <= FreshMs) {
+        std::memcpy(pixels.data(), last_.data(), FrameBytes);
+    } else {
+        hasFrame_ = false;
+        standby(pixels);
+    }
+}
 }

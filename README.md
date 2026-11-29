@@ -1,6 +1,6 @@
 # Cam Subject Tracker
 
-A native Windows x64 virtual camera for OBS. Select a physical camera in the Qt desktop app to publish its video through **Cam Subject Tracker Camera** at 1080p30. The app remembers the selected camera and mode, monitors its capture worker and retries after device loss. The DirectShow filter supplies standby frames while waiting for fresh video. See the [engineering plan](Cam_Subject_Tracker_Build_Plan.md).
+A native Windows x64 virtual camera for OBS. Select a physical camera in the Qt desktop app to publish its video through **Cam Subject Tracker Camera** at 1080p30. The app remembers the selected camera and mode, monitors its capture worker and retries after device loss. Device-list refreshes leave an open stream running. OBS keeps the last good picture through brief gaps and shows standby when that picture is more than one second old. See the [engineering plan](Cam_Subject_Tracker_Build_Plan.md).
 
 ## Try the camera
 

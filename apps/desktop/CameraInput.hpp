@@ -49,7 +49,7 @@ class CameraInput final : public QObject {
     Q_PROPERTY(QVariantMap videoQuality READ videoQuality NOTIFY videoQualityChanged)
 public:
     enum class Startup { Normal, Disabled, Temporary };
-    explicit CameraInput(Startup startup,QObject* parent=nullptr);
+    explicit CameraInput(Startup startup, QObject* parent = nullptr, QString helper = {});
     ~CameraInput();
     QVariantList devices() const { return devices_; }
     QStringList audioInputs() const;

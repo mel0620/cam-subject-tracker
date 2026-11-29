@@ -110,12 +110,12 @@ protected:
     HRESULT OnThreadCreate() override {
         wchar_t channel[96]{};
         const DWORD count = GetEnvironmentVariableW(L"CST_PROBE_CHANNEL", channel, ARRAYSIZE(channel));
-        try { reader = std::make_unique<cst::Reader>(count && count < ARRAYSIZE(channel) ? channel : L"Program"); }
-        catch (...) { reader.reset(); }
+        try { frames = std::make_unique<cst::ProgramFrames>(count && count < ARRAYSIZE(channel) ? channel : L"Program"); }
+        catch (...) { frames.reset(); }
         start = Clock::now(); next = 0;
         return S_OK;
     }
-    HRESULT OnThreadDestroy() override { reader.reset(); return S_OK; }
+    HRESULT OnThreadDestroy() override { frames.reset(); return S_OK; }
     HRESULT FillBuffer(IMediaSample* sample) override {
         using namespace std::chrono;
         const auto elapsed = duration_cast<microseconds>(Clock::now() - start).count();
@@ -126,8 +126,8 @@ protected:
         if (FAILED(hr)) return hr;
         if (!raw || sample->GetSize() < static_cast<LONG>(cst::FrameBytes)) return E_FAIL;
         std::span<cst::Pixel> pixels(reinterpret_cast<cst::Pixel*>(raw), cst::Pixels);
-        cst::FrameInfo info{};
-        if (!reader || reader->read(pixels, info) != cst::ReadResult::live) cst::standby(pixels);
+        if (frames) frames->copyTo(pixels);
+        else cst::standby(pixels);
         auto from = index * 10000000 / cst::Fps, to = (index + 1) * 10000000 / cst::Fps;
         sample->SetTime(&from, &to);
         sample->SetSyncPoint(TRUE);
@@ -139,7 +139,7 @@ private:
     using Clock = std::chrono::steady_clock;
     Clock::time_point start;
     LONGLONG next{};
-    std::unique_ptr<cst::Reader> reader;
+    std::unique_ptr<cst::ProgramFrames> frames;
 };
 class Camera final : public CSource {
 public:

@@ -1,9 +1,11 @@
 #include "frames.hpp"
 #include "identity.hpp"
+#include "protocol.hpp"
 #include <windows.h>
 #include <dshow.h>
 #include <wrl/client.h>
 #include <atomic>
+#include <array>
 #include <filesystem>
 #include <iostream>
 #include <sstream>
@@ -130,6 +132,29 @@ void awaitFrames(const std::atomic<unsigned>& count, const char* phase) {
         Sleep(20);
     }
 }
+struct LockedSlots {
+    explicit LockedSlots(const std::wstring& channel) {
+        const auto base = cst::protocol::objectPrefix(channel);
+        for (unsigned i = 0; i < slots.size(); ++i) {
+            slots[i] = OpenMutexW(SYNCHRONIZE | MUTEX_MODIFY_STATE, FALSE,
+                                  (base + L".Slot" + std::to_wstring(i)).c_str());
+            if (!slots[i]) { close(); throw std::runtime_error("Cannot open test frame slot"); }
+        }
+        const auto result = WaitForMultipleObjects(static_cast<DWORD>(slots.size()), slots.data(), TRUE, 500);
+        if (result != WAIT_OBJECT_0 && !(result >= WAIT_ABANDONED_0 && result < WAIT_ABANDONED_0 + slots.size())) {
+            close(); throw std::runtime_error("Cannot hold test frame slots");
+        }
+    }
+    ~LockedSlots() {
+        for (auto slot : slots) ReleaseMutex(slot);
+        close();
+    }
+    LockedSlots(const LockedSlots&) = delete;
+    LockedSlots& operator=(const LockedSlots&) = delete;
+private:
+    std::array<HANDLE,cst::protocol::Slots> slots{};
+    void close() { for (auto slot : slots) if (slot) CloseHandle(slot); }
+};
 void runGraph(IBaseFilter* source, bool simulate, const std::wstring& channel) {
     Samples samples;
     auto graph = make<IGraphBuilder>(CLSID_FilterGraph);
@@ -169,7 +194,14 @@ void runGraph(IBaseFilter* source, bool simulate, const std::wstring& channel) {
         if (simulate) {
             awaitFrames(samples.standby, "initial standby");
             Child child; child.start(channel);
-            awaitFrames(samples.live, "test pattern"); child.stop();
+            awaitFrames(samples.live, "test pattern");
+            const auto before = samples.standby.load();
+            {
+                LockedSlots blocked(channel);
+                awaitFrames(samples.live, "uninterrupted video while frame slots are busy");
+            }
+            if (samples.standby != before) throw std::runtime_error("Live video flashed standby during slot contention");
+            child.stop();
             awaitFrames(samples.standby, "standby after process termination");
             child.start(channel); awaitFrames(samples.live, "replacement publisher");
         } else {
@@ -185,8 +217,14 @@ void runGraph(IBaseFilter* source, bool simulate, const std::wstring& channel) {
 }
 int wmain(int argc, wchar_t** argv) {
     try {
+        if (argc == 3 && std::wstring_view(argv[1]) == L"--hold-slots") {
+            LockedSlots blocked(argv[2]);
+            std::cout << "Frame slots locked" << std::endl;
+            Sleep(240);
+            return 0;
+        }
         Com com;
-        if (argc != 2) throw std::runtime_error("Usage: virtual_cam_probe --registered | --absent | --self-test");
+        if (argc != 2) throw std::runtime_error("Usage: virtual_cam_probe --registered | --absent | --self-test | --hold-slots channel");
         const std::wstring mode(argv[1]);
         if (mode == L"--self-test") {
             std::wstring channel = L"Probe." + std::to_wstring(GetCurrentProcessId());

@@ -20,6 +20,7 @@ PTR, STR, UINT, INT, BOOL = c.c_void_p, c.c_char_p, c.c_uint32, c.c_int, c.c_boo
 CAMERA = "Cam Subject Tracker Camera"
 CLSID = "{61C3D992-B10C-4BC2-A019-3C74CE38B78A}"
 CATEGORY = "{860BB310-5D01-11D0-BD3B-00A0C911CE86}"
+kernel = c.WinDLL("kernel32", use_last_error=True)
 
 
 def temporary_registration(stack, library):
@@ -41,6 +42,46 @@ def temporary_registration(stack, library):
     set_values(cls, {"": CAMERA})
     set_values(cls + r"\InprocServer32", {"": str(library), "ThreadingModel": "Both"})
     set_values(instance, {"CLSID": CLSID, "FriendlyName": CAMERA})
+
+
+def activate_candidate(stack, library):
+    """Redirect only this OBS test process to the DLL under test."""
+    class ActCtx(c.Structure):
+        _fields_ = [("size", UINT), ("flags", UINT), ("source", c.c_wchar_p),
+                    ("architecture", c.c_uint16), ("language", c.c_uint16),
+                    ("directory", c.c_wchar_p), ("resource", c.c_wchar_p),
+                    ("application", c.c_wchar_p), ("module", PTR)]
+
+    with tempfile.NamedTemporaryFile(dir=library.parent, suffix=".manifest", delete=False, mode="w") as manifest:
+        stack.callback(Path(manifest.name).unlink)
+        manifest.write(f"""<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <assemblyIdentity type="win32" name="CamSubjectTracker.ObsValidation" version="1.0.0.0"/>
+  <file name="{library.name}"><comClass clsid="{CLSID}" threadingModel="Both"/></file>
+</assembly>
+""")
+    kernel.CreateActCtxW.argtypes = [c.POINTER(ActCtx)]
+    kernel.CreateActCtxW.restype = PTR
+    cookie = c.c_size_t()
+    ctx = kernel.CreateActCtxW(c.byref(ActCtx(c.sizeof(ActCtx), 0, manifest.name)))
+    if ctx == PTR(-1).value:
+        raise c.WinError(c.get_last_error())
+    kernel.ReleaseActCtx.argtypes = [PTR]
+    stack.callback(kernel.ReleaseActCtx, ctx)
+    kernel.ActivateActCtx.argtypes = [PTR, c.POINTER(c.c_size_t)]
+    kernel.DeactivateActCtx.argtypes = [UINT, c.c_size_t]
+    if not kernel.ActivateActCtx(ctx, c.byref(cookie)):
+        raise c.WinError(c.get_last_error())
+    stack.callback(kernel.DeactivateActCtx, 0, cookie)
+
+
+def verify_candidate_loaded(library):
+    kernel.GetModuleHandleW.argtypes = [c.c_wchar_p]
+    kernel.GetModuleHandleW.restype = PTR
+    kernel.GetModuleFileNameW.argtypes = [PTR, c.c_wchar_p, UINT]
+    module = kernel.GetModuleHandleW(library.name)
+    path = c.create_unicode_buffer(32768)
+    if not module or not kernel.GetModuleFileNameW(module, path, len(path)) or Path(path.value) != library:
+        raise RuntimeError(f"OBS loaded {path.value or 'no filter'}, expected {library}")
 
 
 class VideoInfo(c.Structure):
@@ -126,8 +167,11 @@ def test(args, stack):
             raise RuntimeError("Expected exactly one explicitly named physical camera")
         device = matches[0]["link"]
     obs_root = args.obs.resolve()
+    library = binary / "CamSubjectCamera.dll"
     if args.temporary_registration:
-        temporary_registration(stack, binary / "CamSubjectCamera.dll")
+        temporary_registration(stack, library)
+    if args.check_flicker:
+        activate_candidate(stack, library)
     channel = f"ObsProbe.{os.getpid()}"
     os.environ["CST_PROBE_CHANNEL"] = channel
     plugin = obs_root / "core/win-dshow"
@@ -245,6 +289,8 @@ def test(args, stack):
         return stop, process
 
     expect("standby")
+    if args.check_flicker:
+        verify_candidate_loaded(library)
     stop, process = launch()
     expect("live")
     stop()
@@ -254,6 +300,11 @@ def test(args, stack):
     started = time.monotonic()
     initial = counts.copy()
     initial_audio_frames = audio["frames"] if audio else 0
+    if args.check_flicker:
+        for _ in range(4):
+            subprocess.run([binary / "virtual_cam_probe.exe", "--hold-slots", channel],
+                           creationflags=subprocess.CREATE_NO_WINDOW, capture_output=True, timeout=3, check=True)
+            expect("live", 10)
     while time.monotonic() - started < args.seconds:
         expect("live", 15)
     elapsed = time.monotonic() - started
@@ -283,7 +334,8 @@ def test(args, stack):
         print(json.dumps({"obsAudioDevice": args.audio_name, "sampleFrames": frames,
                           "framesPerSecond": round(frames / elapsed), "peak": round(audio["peak"], 6)}), flush=True)
     print(json.dumps({"obs": version, "source": CAMERA, "liveSeconds": round(elapsed, 2),
-                      "observedFps": round(rate, 2), "markerPositions": len(markers - {-1}), **counts}), flush=True)
+                      "observedFps": round(rate, 2), "markerPositions": len(markers - {-1}),
+                      "standbyWhileLive": counts["standby"] - initial["standby"], **counts}), flush=True)
 
 
 if __name__ == "__main__":
@@ -299,6 +351,8 @@ if __name__ == "__main__":
     parser.add_argument("--check-video-adjustments", action="store_true",
                         help="With the tracking fixture, check the adjusted pixels received by OBS")
     parser.add_argument("--temporary-registration", action="store_true")
+    parser.add_argument("--check-flicker", action="store_true",
+                        help="Use the candidate DLL and check for standby flashes under repeated frame-slot contention")
     args = parser.parse_args()
     if args.check_video_adjustments and not args.tracking_fixture:
         parser.error("--check-video-adjustments requires --tracking-fixture")

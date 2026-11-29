@@ -41,4 +41,16 @@ private:
     struct State;
     std::unique_ptr<State> s;
 };
+
+// Smooth brief producer gaps without replaying stale video after a real loss.
+class ProgramFrames final {
+public:
+    explicit ProgramFrames(const std::wstring& channel);
+    void copyTo(std::span<Pixel> pixels);
+private:
+    Reader reader_;
+    Frame last_;
+    FrameInfo info_{};
+    bool hasFrame_{};
+};
 }

@@ -11,9 +11,10 @@
 #include <ks.h>
 #include <ksmedia.h>
 
-CameraInput::CameraInput(Startup startup,QObject* parent) : QObject(parent),testing_(startup!=Startup::Normal) {
+CameraInput::CameraInput(Startup startup, QObject* parent, QString helper) :
+    QObject(parent), testing_(startup!=Startup::Normal) {
     shotPresets_=cst::DefaultShots;
-    exe_=QCoreApplication::applicationDirPath()+"/camera_input.exe";
+    exe_=helper.isEmpty() ? QCoreApplication::applicationDirPath()+"/camera_input.exe" : helper;
     retry_.setSingleShot(true); debounce_.setSingleShot(true);
     qualitySync_.setSingleShot(true);
     qualitySave_.setSingleShot(true);
@@ -24,25 +25,39 @@ CameraInput::CameraInput(Startup startup,QObject* parent) : QObject(parent),test
     connect(&debounce_,&QTimer::timeout,this,[this] { refresh(); });
     connect(&scan_,&QProcess::finished,this,[this](int code,QProcess::ExitStatus) {
         auto report=QJsonDocument::fromJson(scan_.readAllStandardOutput().trimmed()).object();
-        if (code || !report.contains("devices")) { status_="Device scan failed"; emit changed(); return; }
-        devices_=report["devices"].toArray().toVariantList();
-        bool present=std::any_of(devices_.cbegin(),devices_.cend(),[this](const QVariant& v) {
+        if (code || !report.contains("devices")) {
+            if (!worker_) { status_="Device scan failed"; emit changed(); }
+            return;
+        }
+        auto available=report["devices"].toArray().toVariantList();
+        const auto selected=[this](const QVariant& v) {
             return v.toMap()["link"].toString().compare(link_,Qt::CaseInsensitive)==0;
-        });
+        };
+        bool present=std::any_of(available.cbegin(),available.cend(),selected);
+        // USB enumeration can be incomplete during a background refresh.
+        // The worker's frames and watchdog determine if an open stream is healthy.
+        if (worker_) {
+            const auto current=std::find_if(devices_.cbegin(),devices_.cend(),selected);
+            if (!present && current!=devices_.cend()) available.push_back(*current);
+            devices_=std::move(available);
+            emit changed();
+            return;
+        }
+        devices_=std::move(available);
         if (!present && active_ && !hardwareKey_.isEmpty()) {
             QStringList matches;
             for (const auto& v : devices_) if (v.toMap()["hardwareKey"].toString()==hardwareKey_) matches<<v.toMap()["link"].toString();
             if (matches.size()==1) {
-                closeWorker(); link_=matches.front(); present=true; save();
+                link_=matches.front(); present=true; save();
             }
         }
         if (active_ && !present) {
-            closeWorker(); retry_.stop(); attempts_=auto_?0:1; status_="Preferred camera disconnected";
-        } else if (active_ && !worker_ && !retry_.isActive() && (auto_ || attempts_==0)) start();
+            retry_.stop(); attempts_=auto_?0:1; status_="Preferred camera disconnected";
+        } else if (active_ && !retry_.isActive() && (auto_ || attempts_==0)) start();
         emit changed();
     });
     connect(&scan_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e) {
-        if (e==QProcess::FailedToStart) { status_=scan_.errorString(); emit changed(); }
+        if (e==QProcess::FailedToStart && !worker_) { status_=scan_.errorString(); emit changed(); }
     });
     connect(&watch_,&QTimer::timeout,this,[this] {
         if (worker_ && health_.elapsed()>(live_?2200:10000)) {
@@ -84,9 +99,7 @@ ULONG CALLBACK CameraInput::powerNotification(void* ctx,ULONG event,void*) {
     if (event==PBT_APMRESUMEAUTOMATIC) {
         auto* self=static_cast<CameraInput*>(ctx);
         QMetaObject::invokeMethod(self,[self] {
-            if (self->active_ && self->auto_) {
-                self->closeWorker(); self->retry_.stop(); self->attempts_=0;
-            }
+            if (self->worker_) self->health_.restart();
             self->refresh();
         },Qt::QueuedConnection);
     }
@@ -233,6 +246,7 @@ void CameraInput::schedule() {
         int delay=delays[std::min(attempts_-1,5)];
         status_+=QString(" · retry in %1 s").arg(delay); retry_.start(delay*1000);
     }
+    if (active_) refresh();
     emit changed();
 }
 void CameraInput::start() {
