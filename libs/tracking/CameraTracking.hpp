@@ -1,5 +1,6 @@
 #pragma once
 #include "Tracking.hpp"
+#include "VideoQuality.hpp"
 #include <QJsonObject>
 #include <deque>
 
@@ -10,6 +11,7 @@ public:
     QRectF process(const QImage& source);
     QJsonObject report(const QRectF& crop, QSize source, QSize output) const;
     bool picking() const { return picking_; }
+    const VideoQuality& quality() const { return quality_; }
 private:
     void readControls();
     QString controls_, error_;
@@ -25,6 +27,7 @@ private:
     QRectF zone_{0,0,1,1};
     std::optional<QRectF> fixedShot_, lastCrop_;
     QString shotMode_;
+    VideoQuality quality_;
     TrackingClock::time_point nextSample_{};
     int revision_=-1, selection_=-1, selectionFrame_{};
     bool enabled_{}, centerSubject_{}, picking_{}, selectionAccepted_{};

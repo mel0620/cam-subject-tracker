@@ -30,6 +30,11 @@ double sharedMovement(double nearEdge, double farEdge) {
 void ease(double& value, double& velocity, double goal, double elapsed,
           double response, double maxSpeed, double acceleration) {
     const double error = goal - value;
+    if (std::abs(error)<0.00015 && std::abs(velocity)<0.001) {
+        value = goal;
+        velocity = 0;
+        return;
+    }
     const double requested = std::clamp(error / response, -maxSpeed, maxSpeed);
     const double change = acceleration * elapsed;
     velocity += std::clamp(requested - velocity, -change, change);
@@ -199,13 +204,6 @@ QRectF Framing::crop(QSize source, double zoom, bool enabled, TrackingClock::tim
     using Seconds = std::chrono::duration<double>;
     const double dt = std::clamp(Seconds(now - lastFrame_).count(), 0.001, 0.10);
     lastFrame_ = now;
-    if (!enabled && !fixedShot) {
-        x_ = y_ = 0.5;
-        scale_ = 1;
-        panVelocity_ = tiltVelocity_ = zoomVelocity_ = 0;
-        goalsSeeded_ = false;
-        return {0, 0, double(source.width()), double(source.height())};
-    }
     double desiredX = 0.5, desiredY = 0.5, desiredScale = 1;
     if (fixedShot) {
         desiredX = fixedShot->center().x();
@@ -218,7 +216,7 @@ QRectF Framing::crop(QSize source, double zoom, bool enabled, TrackingClock::tim
             scale_ = desiredScale;
             panVelocity_ = tiltVelocity_ = zoomVelocity_ = 0;
         }
-    } else if (hasTarget(now)) {
+    } else if (enabled && hasTarget(now)) {
         const double subjectX = person_.center().x();
         const double subjectY = person_.top() + person_.height() * (centerSubject ? 0.5 : 0.42);
         // Hands often expand the detection sideways without the person getting closer.
@@ -250,7 +248,7 @@ QRectF Framing::crop(QSize source, double zoom, bool enabled, TrackingClock::tim
         desiredX = pan_.value;
         desiredY = tilt_.value;
         desiredScale = zoom_.value;
-    } else if (manual_ && goalsSeeded_ && now-lastSeen_ <= LockedHold) {
+    } else if (enabled && manual_ && goalsSeeded_ && now-lastSeen_ <= LockedHold) {
         desiredX = x_;
         desiredY = y_;
         desiredScale = scale_;

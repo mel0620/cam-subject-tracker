@@ -1,4 +1,5 @@
 #pragma once
+#include "VideoQuality.hpp"
 #include <QObject>
 #include <QVariantList>
 #include <QTimer>
@@ -45,6 +46,7 @@ class CameraInput final : public QObject {
     Q_PROPERTY(QString directorMessage READ directorMessage NOTIFY profilesChanged)
     Q_PROPERTY(bool syncBusy READ syncBusy NOTIFY audioSyncChanged)
     Q_PROPERTY(QString syncStatus READ syncStatus NOTIFY audioSyncChanged)
+    Q_PROPERTY(QVariantMap videoQuality READ videoQuality NOTIFY videoQualityChanged)
 public:
     enum class Startup { Normal, Disabled, Temporary };
     explicit CameraInput(Startup startup,QObject* parent=nullptr);
@@ -79,6 +81,7 @@ public:
     QString directorMessage() const { return directorMessage_; }
     bool syncBusy() const { return syncBusy_; }
     QString syncStatus() const { return syncStatus_; }
+    QVariantMap videoQuality() const { return videoQuality_.write().toVariantMap(); }
     void setAutomatic(bool enabled);
     void setTracking(bool enabled);
     void setMaxZoom(double zoom);
@@ -96,6 +99,8 @@ public:
     Q_INVOKABLE void loadProfile(const QString& name);
     Q_INVOKABLE QVariant audioOffset(double videoMs, double audioMs) const;
     Q_INVOKABLE void scanAudioClap(const QUrl& recording, qint64 videoMs);
+    Q_INVOKABLE void setVideoQuality(const QString& control, const QVariant& value);
+    Q_INVOKABLE void resetVideoQuality();
     Q_INVOKABLE void lockPerson(int frame, int index);
     Q_INVOKABLE void resetSubject();
     Q_INVOKABLE void refresh();
@@ -109,6 +114,7 @@ signals:
     void profilesChanged();
     void audioSyncChanged();
     void audioClapFound(int milliseconds);
+    void videoQualityChanged();
 private:
     static DWORD CALLBACK notification(HCMNOTIFICATION,void*,CM_NOTIFY_ACTION,PCM_NOTIFY_EVENT_DATA,DWORD);
     static ULONG CALLBACK powerNotification(void*,ULONG,void*);
@@ -117,7 +123,8 @@ private:
     void schedule();
     void save();
     void writeControls();
-    void clearTracking();
+    void clearTracking(bool resetZoom = true);
+    void updateVideoQuality(cst::VideoQuality settings);
     void readSettings(const QJsonObject& settings);
     QJsonObject inputSettings() const;
     QString settingsPath() const;
@@ -147,4 +154,6 @@ private:
     bool editingZone_{};
     bool syncBusy_{};
     QString syncStatus_;
+    cst::VideoQuality videoQuality_;
+    QTimer qualitySync_, qualitySave_;
 };

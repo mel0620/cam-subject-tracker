@@ -64,12 +64,21 @@ int main(int argc, char *argv[]) {
         const QRectF testZone(0.12,0.14,0.7,0.68);
         input.setStageZone(testZone);
         input.setMaxZoom(2);
+        input.setVideoQuality("contrast",35);
+        input.setVideoQuality("noiseReduction",45);
         input.saveProfile("Test service");
         input.clearStageZone();
         input.setMaxZoom(1.25);
+        input.resetVideoQuality();
         input.loadProfile("Test service");
         if (input.stageZone()!=testZone || input.maxZoom()!=2 || input.profileName()!="Test service" ||
+            input.videoQuality().value("contrast").toInt()!=35 ||
+            input.videoQuality().value("noiseReduction").toInt()!=45 ||
             input.audioOffset(1250,1100).toInt()!=150 || input.audioOffset(1100,1250).toInt()!=-150) return 8;
+        auto* qualityPopup=root->findChild<QObject*>("videoQualityPopup");
+        if (!qualityPopup || !QMetaObject::invokeMethod(qualityPopup,"open") ||
+            !qualityPopup->property("visible").toBool()) return 9;
+        QMetaObject::invokeMethod(qualityPopup,"close");
         QObject::connect(monitor, &Monitor::statusChanged, &app,
             [monitor, button, seenLive = false]() mutable {
                 if (!monitor->message().isEmpty()) QCoreApplication::exit(3);
@@ -91,6 +100,10 @@ int main(int argc, char *argv[]) {
             auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
             if (!window || arguments.value(snapshotIndex + 1).isEmpty()) return 5;
             if (arguments.contains("--compact")) window->resize(600, 760);
+            if (arguments.contains("--quality-panel")) {
+                auto* popup=window->findChild<QObject*>("videoQualityPopup");
+                if (!popup || !QMetaObject::invokeMethod(popup,"open")) return 9;
+            }
             QTimer::singleShot(600, &app, [window, file = arguments.value(snapshotIndex + 1)] {
                 QCoreApplication::exit(window->grabWindow().save(file) ? 0 : 6);
             });

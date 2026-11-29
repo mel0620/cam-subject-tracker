@@ -9,7 +9,8 @@ QJsonObject CameraInput::inputSettings() const {
     for (const auto& shot : shotPresets_) presets.append(cst::encodeRect(shot));
     return {{"link",link_},{"hardwareKey",hardwareKey_},{"mode",mode_},{"reconnect",auto_},
             {"tracking",tracking_},{"maxZoom",maxZoom_},{"movementThreshold",movementThreshold_},
-            {"centerSubject",centerSubject_},{"stageZone",cst::encodeRect(stageZone_)},{"shotPresets",presets}};
+            {"centerSubject",centerSubject_},{"stageZone",cst::encodeRect(stageZone_)},{"shotPresets",presets},
+            {"videoQuality",videoQuality_.write()}};
 }
 void CameraInput::readSettings(const QJsonObject& settings) {
     link_=settings["link"].toString();
@@ -20,6 +21,7 @@ void CameraInput::readSettings(const QJsonObject& settings) {
     maxZoom_=std::clamp(settings["maxZoom"].toDouble(1.65),1.0,2.0);
     movementThreshold_=std::clamp(settings["movementThreshold"].toDouble(1),0.65,1.40);
     centerSubject_=settings["centerSubject"].toBool();
+    videoQuality_=cst::VideoQuality::read(settings["videoQuality"]);
     stageZone_=cst::decodeRect(settings["stageZone"]);
     const auto presets=settings["shotPresets"].toArray();
     shotPresets_=cst::DefaultShots;
@@ -105,10 +107,25 @@ void CameraInput::loadProfile(const QString& name) {
     save();
     emit changed();
     emit profilesChanged();
+    emit videoQualityChanged();
 }
 QVariant CameraInput::audioOffset(double videoMs, double audioMs) const {
     if (auto offset=cst::clapOffset(videoMs,audioMs)) return *offset;
     return {};
+}
+void CameraInput::setVideoQuality(const QString& control, const QVariant& value) {
+    auto values=videoQuality_.write();
+    if (!values.contains(control)) return;
+    values[control]=QJsonValue::fromVariant(value);
+    updateVideoQuality(cst::VideoQuality::read(values));
+}
+void CameraInput::resetVideoQuality() { updateVideoQuality({}); }
+void CameraInput::updateVideoQuality(cst::VideoQuality settings) {
+    if (settings==videoQuality_) return;
+    videoQuality_=settings;
+    if (!qualitySync_.isActive()) qualitySync_.start(65);
+    qualitySave_.start(300);
+    emit videoQualityChanged();
 }
 void CameraInput::scanAudioClap(const QUrl& recording, qint64 videoMs) {
     if (syncBusy_ || !recording.isLocalFile() || !QFileInfo(recording.toLocalFile()).isFile() || videoMs<0) return;

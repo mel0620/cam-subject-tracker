@@ -21,6 +21,10 @@ With **Auto track** enabled, the app follows a single detected person. For a gro
 
 Turn on **Center subject** to place the tracked person in the middle of the OBS shot as space in the source image allows. The app still waits for sustained movement before reframing. This setting is saved for your next session.
 
+Turning off **Auto track** eases the current framing back to a full wide shot.
+
+Open **Input → Video quality…** to adjust brightness, contrast, saturation, warmth, noise reduction, and sharpness. The changes appear live in the output preview and in OBS. Turn off **Apply adjustments** to bypass the controls or use **Reset** to return them to neutral. Adjustments are saved with the current setup and any service profile you save.
+
 Use the theme menu at the top of the app to choose **Slate Dark**, **Midnight**, **Light**, or **Warm Light**. Your choice is saved between sessions.
 
 ### Live production controls
@@ -28,7 +32,7 @@ Use the theme menu at the top of the app to choose **Slate Dark**, **Midnight**,
 - **Stage zone** opens the full input locally. Use **Edit zone** and drag around the area you want to track. **Clear** restores full-frame detection.
 - **Hold shot** freezes the crop while the camera continues delivering live video. Choose **Resume tracking** to return control to the tracker.
 - **Wide Stage**, **Pulpit**, and **Center Stage** recall saved crops. **Save preset…** replaces a slot with the current shot. In the app, use **Ctrl+1**, **Ctrl+2**, or **Ctrl+3** for presets, **Ctrl+H** to hold, and **Ctrl+R** to resume. Turn on **Global shot shortcuts** for the corresponding **Ctrl+Alt** shortcuts while OBS has focus.
-- **Service profile** restores a saved camera, format, tracking options, stage zone, and shot presets. **Save profile…** creates a new profile or updates one with the same name.
+- **Service profile** restores a saved camera, format, tracking options, stage zone, shot presets, and video quality adjustments. **Save profile…** creates a new profile or updates one with the same name.
 - After the same camera reconnects, the app resumes a manual subject lock only after a confident match. The reference lasts for the current app session. **Stop**, **Unlock subject**, and switching cameras clear it.
 - **Check audio sync…** compares the visible clap time with the audio peak in an OBS recording. The app can find the peak in a Windows-readable MP4 or MOV. For other formats, enter both timestamps manually. Apply the calculated offset in OBS Advanced Audio Properties.
 

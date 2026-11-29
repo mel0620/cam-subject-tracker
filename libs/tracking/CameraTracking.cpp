@@ -31,6 +31,7 @@ void CameraTracking::readControls() {
     zoom_=std::clamp(data["zoom"].toDouble(1.65),1.0,2.0);
     movementThreshold_=std::clamp(data["movementThreshold"].toDouble(1.0),0.65,1.40);
     centerSubject_=data["centerSubject"].toBool();
+    quality_=VideoQuality::read(data["videoQuality"]);
     picking_=data["picking"].toBool() || data["zoneEditing"].toBool();
     const auto zone = decodeRect(data["stageZone"]);
     if (zone!=zone_) {
@@ -124,7 +125,7 @@ QJsonObject CameraTracking::report(const QRectF& crop, QSize source, QSize outpu
         }
     }
     QString status;
-    if (!enabled_) status="Wide shot";
+    if (!enabled_) status=fixedShot_ ? "Manual shot" : crop.width()<source.width()-1 ? "Returning to wide" : "Wide shot";
     else if (!error_.isEmpty()) status="Detector unavailable · wide shot";
     else if (!result_) status="Starting person detection";
     else if (following) status=framing_.manual() ? "Subject locked" : "Following person";

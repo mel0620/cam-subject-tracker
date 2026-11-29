@@ -120,6 +120,7 @@ void run(const QStringList& args) {
         const QImage image(args.value(2));
         if (image.isNull()) throw std::runtime_error("Cannot load tracking test image");
         cst::CameraTracking tracking(args.value(3));
+        cst::VideoQualityFilter quality;
         const auto limit=cst::TrackingClock::now()+std::chrono::seconds(testPicker ? 15 : 5);
         const auto channel=args.value(5);
         std::unique_ptr<cst::Publisher> publisher;
@@ -137,6 +138,7 @@ void run(const QStringList& args) {
             report["cropCenterY"]=crop.center().y()/image.height();
             if (!report["trackingError"].toString().isEmpty()) break;
             cst::renderCameraFrame(image,crop,output);
+            quality.apply(frame,output.size(),crop,tracking.quality());
             if (publisher) publisher->publish(frame);
             if (testPicker) {
                 if (renderCount++%5==0) {
@@ -236,6 +238,7 @@ void run(const QStringList& args) {
     PickerPreview picker(args[3]);
     QImage top(w,h,QImage::Format_RGB32);
     cst::CameraTracking tracking(args.value(7));
+    cst::VideoQualityFilter quality;
     unsigned frames{};
     for (;;) {
         DWORD flags{}; LONGLONG timestamp{}; ComPtr<IMFSample> sample;
@@ -267,6 +270,7 @@ void run(const QStringList& args) {
             QImage dib(reinterpret_cast<uchar*>(frame.data()),cst::Width,cst::Height,QImage::Format_RGB32);
             cst::renderCameraFrame(top,crop,dib);
         }
+        quality.apply(frame,QSize(cst::Width,cst::Height),crop,tracking.quality());
         if (++frames>=3 && output.publish(frame) && (frames==3 || frames%5==0)) {
             // This separate channel is read by the local picker only.
             picker.send(top,tracking.picking());

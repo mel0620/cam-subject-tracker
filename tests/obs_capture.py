@@ -189,9 +189,14 @@ def test(args, stack):
         # A 16:9 frame shifts into this region only as the crop follows the subject.
         temp = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         controls = temp / "tracking.json"
-        controls.write_text(json.dumps({"enabled": True, "revision": 1, "selection": 1,
-                                        "zoom": 1.65, "centerSubject": args.center_subject}), encoding="ascii")
+        options = {"enabled": True, "revision": 1, "selection": 1, "zoom": 1.65,
+                   "centerSubject": args.center_subject}
+        if args.check_video_adjustments:
+            options["videoQuality"] = {"enabled": True, "brightness": 25, "contrast": 12,
+                                       "saturation": -100, "sharpness": 30, "noiseReduction": 30}
+        controls.write_text(json.dumps(options), encoding="ascii")
         crop_samples = set()
+        backdrop_samples = set()
     @Callback
     def receive(_, sample):
         frame = sample.contents
@@ -207,6 +212,7 @@ def test(args, stack):
             if kind == "live" and tracking_fixture:
                 row = frame.planes[0] + 430 * frame.strides[0]
                 crop_samples.add(c.string_at(row + 1050 * 4, 24))
+                backdrop_samples.add(pixel)
             if kind == "live" and not device and not tracking_fixture:
                 strip = c.string_at(frame.planes[0] + 1040 * frame.strides[0], 1920 * 4)
                 markers.add(strip.find(bytes((0xe6, 0xef, 0xdf))))
@@ -262,6 +268,11 @@ def test(args, stack):
             person = next(box for box in report["boxes"] if box["current"])
             if abs(report["cropCenterY"] - person["sourceY"]) >= 0.015:
                 raise RuntimeError(f"Expected the subject at the vertical center of the crop: {report}")
+        if args.check_video_adjustments:
+            tested = [sample[shift:shift+3] for sample in crop_samples for shift in range(0,len(sample),4)]
+            if any(max(pixel)-min(pixel)>2 for pixel in tested) or not any(124<=sample[0]<=132 for sample in backdrop_samples):
+                raise RuntimeError("OBS pixels did not reflect the expected grayscale and brightness adjustments.")
+            print("OBS received the grayscale and brightness adjustments.", flush=True)
         print(json.dumps({"tracking": report["trackingStatus"], "zoom": report["zoom"],
                           "cropCenterX": report["cropCenterX"], "cropCenterY": report["cropCenterY"],
                           "uniquePixelSamples": len(crop_samples)}), flush=True)
@@ -285,6 +296,11 @@ if __name__ == "__main__":
     parser.add_argument("--tracking-fixture", type=lambda s: Path(s).resolve(),
                         help="Test detection and the OBS feed with the off-center synthetic validation image")
     parser.add_argument("--center-subject", action="store_true", help="Check vertical centering with the tracking fixture")
+    parser.add_argument("--check-video-adjustments", action="store_true",
+                        help="With the tracking fixture, check the adjusted pixels received by OBS")
     parser.add_argument("--temporary-registration", action="store_true")
+    args = parser.parse_args()
+    if args.check_video_adjustments and not args.tracking_fixture:
+        parser.error("--check-video-adjustments requires --tracking-fixture")
     with ExitStack() as resources:
-        test(parser.parse_args(), resources)
+        test(args, resources)

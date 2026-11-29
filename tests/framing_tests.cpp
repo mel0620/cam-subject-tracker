@@ -19,12 +19,35 @@ TEST(Framing, SinglePersonDrivesSmoothBoundedPanAndReturnsWide) {
     EXPECT_GT(crop.center().x(),wide.center().x()+200);
     EXPECT_LT(crop.width(),1300);
     EXPECT_NEAR(crop.width()/crop.height(),16.0/9.0,0.001);
-    for (int i=101; i<320; ++i) {
+    for (int i=101; i<430; ++i) {
         crop = framing.crop(source,1.65,true,start+33ms*i);
         EXPECT_TRUE(wide.contains(crop));
     }
     EXPECT_NEAR(crop.width(),wide.width(),1.0);
-    EXPECT_EQ(framing.crop(source,1.65,false,start+12s),wide);
+    EXPECT_EQ(framing.crop(source,1.65,false,start+15s),wide);
+}
+TEST(Framing, DisablingTrackingEasesFromTheCurrentShotToWide) {
+    const auto start=cst::TrackingClock::now();
+    const QSize size(1920,1080);
+    const QRectF wide(0,0,size.width(),size.height());
+    cst::Framing framing;
+    QRectF cropped;
+    for (int i=0;i<190;++i) {
+        const auto time=start+i*33ms;
+        if (i%4==0) framing.update({time,{{QRectF(0.68,0.25,0.17,0.45),0.96f}},{}});
+        cropped=framing.crop(size,1.65,true,time);
+    }
+    ASSERT_LT(cropped.width(),1300);
+    auto previous=framing.crop(size,1.65,false,start+190*33ms);
+    EXPECT_GT(previous.width(),cropped.width());
+    EXPECT_LT(previous.width()-cropped.width(),2);
+    for (int i=191;i<550;++i) {
+        const auto frame=framing.crop(size,1.65,false,start+i*33ms);
+        EXPECT_GE(frame.width(),previous.width());
+        EXPECT_LE(frame.width()-previous.width(),size.width()*0.17*0.033+0.30);
+        previous=frame;
+    }
+    EXPECT_EQ(previous,wide);
 }
 TEST(Framing, HoldsTheShotThroughHandGestures) {
     const auto start = cst::TrackingClock::now();

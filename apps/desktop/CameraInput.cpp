@@ -15,6 +15,10 @@ CameraInput::CameraInput(Startup startup,QObject* parent) : QObject(parent),test
     shotPresets_=cst::DefaultShots;
     exe_=QCoreApplication::applicationDirPath()+"/camera_input.exe";
     retry_.setSingleShot(true); debounce_.setSingleShot(true);
+    qualitySync_.setSingleShot(true);
+    qualitySave_.setSingleShot(true);
+    connect(&qualitySync_,&QTimer::timeout,this,&CameraInput::writeControls);
+    connect(&qualitySave_,&QTimer::timeout,this,&CameraInput::save);
     connect(&retry_,&QTimer::timeout,this,&CameraInput::start);
     connect(&periodic_,&QTimer::timeout,this,&CameraInput::refresh);
     connect(&debounce_,&QTimer::timeout,this,[this] { refresh(); });
@@ -65,6 +69,7 @@ CameraInput::CameraInput(Startup startup,QObject* parent) : QObject(parent),test
     periodic_.start(8000); watch_.start(250); refresh();
 }
 CameraInput::~CameraInput() {
+    if (qualitySave_.isActive()) save();
     if (notification_) CM_Unregister_Notification(notification_);
     if (power_) PowerUnregisterSuspendResumeNotification(power_);
     closeWorker();
@@ -131,12 +136,13 @@ void CameraInput::writeControls() {
         {"enabled",tracking_},{"zoom",maxZoom_},{"movementThreshold",movementThreshold_},{"centerSubject",centerSubject_},
         {"picking",picking_},{"zoneEditing",editingZone_},{"stageZone",cst::encodeRect(stageZone_)},
         {"shotMode",shotMode_},{"shotCrop",cst::encodeRect(shotCrop_)},{"restoreLock",recoveryLock_},
+        {"videoQuality",videoQuality_.write()},
         {"personFrame",personFrame_},{"personIndex",personIndex_}}).toJson(QJsonDocument::Compact));
     file.commit();
 }
-void CameraInput::clearTracking() {
+void CameraInput::clearTracking(bool resetZoom) {
     boxes_.clear();
-    appliedZoom_=1;
+    if (resetZoom) appliedZoom_=1;
     trackingStatus_.clear();
     picking_=pickerReady_=subjectLocked_=selectionPending_=false;
     editingZone_=false;
@@ -149,7 +155,8 @@ void CameraInput::setTracking(bool enabled) {
     if (tracking_==enabled) return;
     tracking_=enabled;
     recoveryLock_={};
-    clearTracking();
+    if (!enabled) shotMode_.clear();
+    clearTracking(false);
     writeControls();
     save();
 }

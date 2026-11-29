@@ -69,7 +69,12 @@ def check(binary, fixture):
                                              and r["zoom"] > 1.3)
             if reacquired["cropCenterX"] >= 0.5:
                 raise RuntimeError("The new session locked onto the wrong side of the stage.")
-    print("Stage zone, held crop, preset recall, and confirmed subject recovery passed.")
+            update(enabled=False)
+            transition = wait_for(lambda r: r["trackingStatus"] == "Returning to wide")
+            if not 1.08 < transition["zoom"] < 1.7:
+                raise RuntimeError("Disabling tracking jumped to the wide shot.")
+            wait_for(lambda r: r["trackingStatus"] == "Wide shot" and r["zoom"] < 1.001)
+    print("Stage zone, hold, preset recall, subject recovery, and smooth tracking-off transition passed.")
 
 
 if __name__ == "__main__":

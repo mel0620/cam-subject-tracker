@@ -50,6 +50,10 @@ Native tests cover a mouse click across a preview update, weaker detections of a
 
 All 24 native tests passed. The desktop test verified service profile restore and signed audio offsets. The real-detector fixture verified left/right stage filtering, held framing, preset recall, and subject recovery after restarting the worker. Windows Media Foundation found the generated clap peak in an MP4 with AAC audio. A live church rehearsal with the Pocket 4 or Sony capture card is still pending.
 
+## Soft wide transition and video quality in build 0.5.1
+
+All 29 native tests passed. The detector fixture confirmed that turning Auto track off gradually returns the live shot to wide. The desktop smoke test checked the quality panel and restored adjustments from a profile. An isolated OBS 33.0.1 session measured 30 fps and confirmed the adjusted brightness and grayscale pixels on the tracking fixture. The new filters are still to be evaluated on the church camera.
+
 The smoke and soak harnesses use OBS itself or its installed capture module. They use scoped per-user test registration when exercising a development build. Machine-wide deployment is exercised separately through the MSI lifecycle test. The repository includes a Windows CI job; its remote run status must be checked after pushing to a GitHub repository.
 
 ## Release gate

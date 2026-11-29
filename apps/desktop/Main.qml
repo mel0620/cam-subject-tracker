@@ -247,6 +247,92 @@ Window {
         }
     }
 
+    component QualitySlider: ColumnLayout {
+        id: adjustment
+        required property string label
+        required property string control
+        property bool signedValue: true
+        Layout.fillWidth: true
+        spacing: 3
+        RowLayout {
+            Layout.fillWidth: true
+            FieldLabel { text: adjustment.label; Layout.fillWidth: true }
+            Detail { text: (adjustment.signedValue && slider.value > 0 ? "+" : "") + Math.round(slider.value) }
+        }
+        Slider {
+            id: slider
+            Accessible.name: adjustment.label
+            enabled: cameraInput.videoQuality.enabled
+            Layout.fillWidth: true
+            implicitHeight: 24
+            from: adjustment.signedValue ? -100 : 0
+            to: 100
+            stepSize: 1
+            value: cameraInput.videoQuality[adjustment.control] ?? 0
+            onMoved: cameraInput.setVideoQuality(adjustment.control, Math.round(value))
+            background: Rectangle {
+                x: slider.leftPadding
+                y: (slider.height-height)/2
+                width: slider.availableWidth
+                height: 4
+                radius: 2
+                color: studio.colors.line
+                Rectangle {
+                    x: adjustment.signedValue ? Math.min(slider.visualPosition,0.5) * parent.width : 0
+                    width: (adjustment.signedValue ? Math.abs(slider.visualPosition-0.5) : slider.visualPosition)*parent.width
+                    height: parent.height
+                    radius: parent.radius
+                    color: slider.enabled ? studio.colors.accent : studio.colors.muted
+                }
+            }
+            handle: Rectangle {
+                x: slider.leftPadding + slider.visualPosition * (slider.availableWidth-width)
+                y: (slider.height-height)/2
+                width: 14
+                height: 14
+                radius: 7
+                color: slider.enabled ? studio.colors.accent : studio.colors.toggleOff
+                border.color: slider.visualFocus ? studio.colors.ink : studio.colors.line
+            }
+        }
+    }
+
+    Popup {
+        id: qualityPopup
+        objectName: "videoQualityPopup"
+        x: studio.width - width - 24
+        y: Math.max(8,Math.min(78,studio.height-height-16))
+        width: Math.min(330,studio.width-40)
+        padding: 16
+        focus: true
+        background: Panel {}
+        contentItem: ColumnLayout {
+            spacing: 7
+            Heading { text: "Video quality" }
+            SettingSwitch {
+                text: "Apply adjustments"
+                checked: cameraInput.videoQuality.enabled
+                onToggled: cameraInput.setVideoQuality("enabled",checked)
+            }
+            QualitySlider { label: "Brightness"; control: "brightness" }
+            QualitySlider { label: "Contrast"; control: "contrast" }
+            QualitySlider { label: "Saturation"; control: "saturation" }
+            QualitySlider { label: "Warmth"; control: "warmth" }
+            QualitySlider { label: "Noise reduction"; control: "noiseReduction"; signedValue: false }
+            QualitySlider { label: "Sharpness"; control: "sharpness"; signedValue: false }
+            Detail {
+                Layout.fillWidth: true
+                text: "Adjustments apply to the video sent to OBS. Noise reduction works best on still areas."
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Action { text: "Reset"; onClicked: cameraInput.resetVideoQuality() }
+                Item { Layout.fillWidth: true }
+                Action { text: "Done"; primary: true; onClicked: qualityPopup.close() }
+            }
+        }
+    }
+
     // Window shortcuts keep the same controls within reach during operation.
     Shortcut { sequence: "Ctrl+1"; enabled: studio.directorReady && !profilePopup.visible && !presetPopup.visible && !syncPopup.visible; onActivated: cameraInput.recallShot(0) }
     Shortcut { sequence: "Ctrl+2"; enabled: studio.directorReady && !profilePopup.visible && !presetPopup.visible && !syncPopup.visible; onActivated: cameraInput.recallShot(1) }
@@ -681,7 +767,11 @@ Window {
                             anchors.fill: parent
                             anchors.margins: 18
                             spacing: 9
-                            Heading { text: "Input" }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Heading { text: "Input"; Layout.fillWidth: true }
+                                Action { text: "Video quality…"; onClicked: qualityPopup.open() }
+                            }
                             FieldLabel { text: "Camera"; Layout.topMargin: 3; color: studio.colors.muted }
                             Select {
                                 Layout.fillWidth: true
