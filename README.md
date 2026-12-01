@@ -1,6 +1,10 @@
 # Cam Subject Tracker
 
-A native Windows x64 virtual camera for streaming and production apps that accept DirectShow capture devices. Select a physical camera to publish its video through **Cam Subject Tracker Camera** at 1080p30. The app remembers the selected camera and mode, monitors capture and retries after device loss. Device-list refreshes leave an open stream running. The virtual camera holds the last good picture through brief gaps, then shows standby when the picture is more than one second old. See the [engineering plan](Cam_Subject_Tracker_Build_Plan.md).
+Cam Subject Tracker follows a person in a webcam or capture-card feed and sends the reframed video to streaming and production apps at **1080p30**. It runs on Windows x64 and exposes **Cam Subject Tracker Camera** as a DirectShow capture device.
+
+You can switch between connected cameras. The app tracks and outputs **one camera at a time**. It remembers the selected camera, retries after device loss, and holds the last good picture through short gaps. For longer gaps, the output goes to standby.
+
+Developed by [Rommel Cuneta](https://rommelcuneta.com).
 
 ## Try the camera
 
@@ -41,13 +45,15 @@ Use the theme menu at the top of the app to choose **Slate Dark**, **Midnight**,
 - After the same camera reconnects, the app resumes a manual subject lock only after a confident match. The reference lasts for the current app session. **Stop**, **Unlock subject**, and switching cameras clear it.
 - **Check audio sync…** compares the visible clap time with the audio peak in a recording. The app can find the peak in a Windows-readable MP4 or MOV. For other formats, enter both timestamps manually. Apply the calculated offset in your streaming app.
 
-The deployment target is Windows 11 x64. Windows 10, the church Sony HDMI chain, and hardware-specific HDMI signal-loss behavior remain unverified.
+The virtual camera has been tested on Windows 11 x64 with OBS Studio and a generic DirectShow capture graph. vMix, Windows 10, the Sony HDMI capture setup, and hardware-specific HDMI signal-loss behavior remain unverified. See the [validation results](docs/validation-status.md).
 
 ## Build and package
 
-Use Windows x64, Visual Studio 2019 16.11 or 2022 with the x64 C++ desktop workload, Windows SDK and CMake/Ninja tools, Git, Python 3.12+ and the .NET 8 SDK. Run these commands from the repository root in PowerShell:
+Build on Windows x64 with Visual Studio 2019 16.11 or 2022, the x64 C++ desktop workload, Windows SDK, CMake and Ninja, Git, Python 3.12+, and the .NET 8 SDK.
 
 ```powershell
+git clone https://github.com/mel0620/cam-subject-tracker.git
+cd cam-subject-tracker
 ./scripts/bootstrap.ps1
 ./build.cmd
 ./scripts/package.ps1
@@ -63,4 +69,11 @@ Bootstrap downloads the pinned dependencies to `.build-tools/`. The build comman
 | `test_frame_producer.exe` | Standalone moving-pattern publisher, Ctrl+C to stop |
 | `virtual_cam_probe.exe` | Device discovery, format, sample delivery and restart checks |
 
-For an uninstalled development run, add `.build-tools/Qt/6.5.3/msvc2019_64/bin` to PATH and launch `out/build/bin/cam_tracker.exe`. Use the MSI for registration. Build results, test results and release gates are in [validation status](docs/validation-status.md). The [OBS and installer procedure](docs/obs-validation.md) covers acceptance, troubleshooting and rollback. See the [IPC and format contract](docs/virtual-camera.md) and [third-party notices](NOTICE.md).
+For a development run, add `.build-tools/Qt/6.5.3/msvc2019_64/bin` to PATH and launch `out/build/bin/cam_tracker.exe`. Install the MSI to register the camera with Windows.
+
+## Project documentation
+
+- [Build plan](Cam_Subject_Tracker_Build_Plan.md)
+- [Virtual camera and frame format](docs/virtual-camera.md)
+- [OBS validation, troubleshooting, and installer rollback](docs/obs-validation.md)
+- [License](LICENSE) and [third-party notices](NOTICE.md)
