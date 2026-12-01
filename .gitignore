@@ -25,3 +25,6 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# Local project planning
+/Cam_Subject_Tracker_Build_Plan.md
