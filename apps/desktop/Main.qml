@@ -19,6 +19,7 @@ Window {
     readonly property var colors: Palettes.get(appearance.theme)
     readonly property bool fullPreview: cameraInput.picking || cameraInput.editingZone
     readonly property bool directorReady: monitor.live && cameraInput.active
+    readonly property string liveVideoHint: "Start the camera and wait for live video."
     readonly property bool updateAvailable: updates.state === UpdateState.Available
                                             || updates.state === UpdateState.Downloading
                                             || updates.state === UpdateState.Ready
@@ -78,13 +79,17 @@ Window {
     }
 
     component ButtonCursor: HoverHandler {
-        enabled: parent.enabled
-        cursorShape: Qt.PointingHandCursor
+        property bool showDisabledHover: false
+        enabled: parent.enabled || showDisabledHover
+        cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
     }
 
     component Action: Button {
         id: button
         property bool primary: false
+        property string hoverHint: ""
+        property string disabledReason: "This action is temporarily unavailable."
+        readonly property bool disabledHovered: !enabled && actionHover.hovered
         hoverEnabled: true
         font.family: uiFont
         font.pixelSize: 13
@@ -92,7 +97,11 @@ Window {
         implicitHeight: 36
         leftPadding: 13
         rightPadding: 13
-        ButtonCursor {}
+        ButtonCursor { id: actionHover; showDisabledHover: true }
+        ToolTip.visible: actionHover.hovered && ToolTip.text.length > 0
+        ToolTip.text: enabled ? hoverHint : disabledReason
+        ToolTip.delay: 400
+        ToolTip.timeout: 5000
         contentItem: Text {
             text: button.text
             font: button.font
@@ -103,10 +112,10 @@ Window {
         }
         background: Rectangle {
             radius: 7
-            color: !button.enabled ? studio.colors.field : button.primary
+            color: !button.enabled ? (button.disabledHovered ? studio.colors.surface : studio.colors.field) : button.primary
                    ? (button.down ? studio.colors.primaryPressed : button.hovered ? studio.colors.primaryHover : studio.colors.accent)
                    : (button.down ? studio.colors.pressed : button.hovered ? studio.colors.hover : studio.colors.surface)
-            border.color: button.visualFocus ? studio.colors.accent
+            border.color: button.disabledHovered ? studio.colors.strongLine : button.visualFocus ? studio.colors.accent
                           : button.primary && button.enabled ? color : studio.colors.line
         }
     }
@@ -374,6 +383,7 @@ Window {
                     id: saveProfileButton
                     primary: true
                     enabled: profileField.text.trim().length > 0
+                    disabledReason: "Enter a profile name first."
                     text: cameraInput.profiles.indexOf(profileField.text.trim()) >= 0 ? "Update profile" : "Save profile"
                     onClicked: {
                         if (!enabled) return
@@ -405,6 +415,7 @@ Window {
                     text: "Replace preset"
                     primary: true
                     enabled: studio.directorReady
+                    disabledReason: studio.liveVideoHint
                     onClicked: { cameraInput.saveShot(targetPreset.currentIndex); presetPopup.close() }
                 }
             }
@@ -432,6 +443,7 @@ Window {
             Action {
                 text: cameraInput.syncBusy ? "Finding audio peak…" : "Find audio peak in recording…"
                 enabled: videoClap.text.length > 0 && videoClap.acceptableInput && !cameraInput.syncBusy
+                disabledReason: cameraInput.syncBusy ? "Wait for the audio analysis to finish." : "Enter a valid video clap time first."
                 onClicked: syncFile.open()
             }
             Detail {
@@ -489,6 +501,8 @@ Window {
                 Action {
                     primary: true
                     enabled: updates.state !== UpdateState.Checking && updates.state !== UpdateState.Downloading
+                    disabledReason: updates.state === UpdateState.Downloading ? "Wait for the download to finish."
+                                                                              : "Wait for the update check to finish."
                     text: updates.state === UpdateState.Ready ? "Install update"
                           : updates.state === UpdateState.Available ? "Download update"
                           : updates.state === UpdateState.Downloading ? updates.progress + "%"
@@ -525,6 +539,8 @@ Window {
                         required property int index
                         required property var modelData
                         Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Layout.minimumWidth: 0
                         text: modelData.name
                         primary: donatePopup.selectedMethod === index
                         onClicked: donatePopup.selectedMethod = index
@@ -774,6 +790,8 @@ Window {
                                         objectName: "patternButton"
                                         primary: !monitor.publishing
                                         enabled: !cameraInput.active && (monitor.publishing || !monitor.live)
+                                        disabledReason: cameraInput.active ? "Stop the camera to start the test pattern."
+                                                                           : "Wait for the current video feed to stop."
                                         text: monitor.publishing ? "Stop test pattern" : "Start test pattern"
                                         onClicked: monitor.togglePattern()
                                     }
@@ -804,9 +822,9 @@ Window {
                                     Action {
                                         text: cameraInput.shotMode === "hold" ? "Resume tracking" : "Hold shot"
                                         enabled: studio.directorReady
+                                        disabledReason: studio.liveVideoHint
                                         onClicked: cameraInput.shotMode === "hold" ? cameraInput.resumeTracking() : cameraInput.holdShot()
-                                        ToolTip.visible: hovered
-                                        ToolTip.text: cameraInput.shotMode === "hold" ? "Ctrl+R" : "Ctrl+H"
+                                        hoverHint: cameraInput.shotMode === "hold" ? "Ctrl+R" : "Ctrl+H"
                                     }
                                 }
                                 RowLayout {
@@ -819,14 +837,15 @@ Window {
                                             required property string modelData
                                             text: modelData
                                             enabled: studio.directorReady
+                                            disabledReason: studio.liveVideoHint
                                             onClicked: cameraInput.recallShot(index)
-                                            ToolTip.visible: hovered
-                                            ToolTip.text: "Ctrl+" + (index + 1)
+                                            hoverHint: "Ctrl+" + (index + 1)
                                         }
                                     }
                                     Action {
                                         text: "Save preset…"
                                         enabled: studio.directorReady
+                                        disabledReason: studio.liveVideoHint
                                         onClicked: presetPopup.open()
                                     }
                                 }
@@ -834,8 +853,7 @@ Window {
                                     text: "Resume tracking"
                                     visible: cameraInput.shotMode === "preset"
                                     onClicked: cameraInput.resumeTracking()
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: "Ctrl+R"
+                                    hoverHint: "Ctrl+R"
                                 }
                                 Separator {}
                                 SettingSwitch {
@@ -914,10 +932,18 @@ Window {
                                 Action {
                                     text: "Reconnect"
                                     enabled: !!cameraInput.preferred && !monitor.publishing
+                                    disabledReason: monitor.publishing ? "Stop the test pattern to reconnect the camera."
+                                                                       : "Choose a camera first."
                                     onClicked: cameraInput.reconnect()
                                 }
                                 Item { Layout.fillWidth: true }
-                                Action { text: "Stop"; enabled: cameraInput.active; onClicked: cameraInput.stop() }
+                                Action {
+                                    objectName: "stopCameraButton"
+                                    text: "Stop"
+                                    enabled: cameraInput.active
+                                    disabledReason: "Choose a camera to start the feed."
+                                    onClicked: cameraInput.stop()
+                                }
                             }
                             FieldLabel { text: "Input format"; Layout.topMargin: 3; color: studio.colors.muted }
                             Select {
@@ -1005,6 +1031,9 @@ Window {
                                     primary: !cameraInput.picking
                                     enabled: studio.directorReady && cameraInput.tracking &&
                                              !cameraInput.selectionPending && !cameraInput.editingZone
+                                    disabledReason: cameraInput.editingZone ? "Finish editing the stage zone first."
+                                                  : cameraInput.selectionPending ? "Wait for the subject selection to finish."
+                                                  : studio.directorReady ? "Turn on Auto track first." : studio.liveVideoHint
                                     onClicked: cameraInput.picking = !cameraInput.picking
                                 }
                                 Action {
@@ -1019,6 +1048,8 @@ Window {
                                 Action {
                                     text: cameraInput.editingZone ? "Cancel" : "Edit zone"
                                     enabled: studio.directorReady && !cameraInput.picking
+                                    disabledReason: cameraInput.picking ? "Close the subject picker to edit the stage zone."
+                                                                       : studio.liveVideoHint
                                     onClicked: {
                                         cameraInput.editingZone = !cameraInput.editingZone
                                         if (cameraInput.editingZone) scroll.contentItem.contentY = 0
@@ -1027,6 +1058,7 @@ Window {
                                 Action {
                                     text: "Clear"
                                     enabled: cameraInput.stageZone.width < .999 || cameraInput.stageZone.height < .999
+                                    disabledReason: "Draw a custom stage zone first."
                                     onClicked: cameraInput.clearStageZone()
                                 }
                             }

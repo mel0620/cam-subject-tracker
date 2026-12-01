@@ -12,6 +12,8 @@
 #include <QFontDatabase>
 #include <QDir>
 #include <QIcon>
+#include <QMouseEvent>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <windows.h>
 
@@ -69,7 +71,17 @@ int main(int argc, char *argv[]) {
         auto* button = root->findChild<QObject*>("patternButton");
         auto* themeMenu = root->findChild<QObject*>("themeMenu");
         auto* outputBadge = root->findChild<QObject*>("outputBadge");
-        if (!monitor || !button || !themeMenu || !outputBadge) return 2;
+        auto* window = qobject_cast<QQuickWindow*>(root);
+        auto* stopCamera = root->findChild<QQuickItem*>("stopCameraButton");
+        if (!monitor || !button || !themeMenu || !outputBadge || !window || !stopCamera) return 2;
+        QTimer::singleShot(150, &app, [window, stopCamera] {
+            const auto point = stopCamera->mapToScene({stopCamera->width()/2, stopCamera->height()/2});
+            QMouseEvent hover(QEvent::MouseMove, point, window->mapToGlobal(point.toPoint()),
+                              Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &hover);
+            if (stopCamera->isEnabled() || !stopCamera->property("disabledHovered").toBool() ||
+                window->cursor().shape() != Qt::ArrowCursor) QCoreApplication::exit(19);
+        });
         if (!QMetaObject::invokeMethod(themeMenu, "activated", Q_ARG(int, 2)) ||
             appearance.theme() != "light") return 7;
         const QRectF testZone(0.12,0.14,0.7,0.68);
