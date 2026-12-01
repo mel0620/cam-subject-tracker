@@ -94,6 +94,20 @@ int main(int argc, char *argv[]) {
         if (!updatePopup || !QMetaObject::invokeMethod(updatePopup, "open") ||
             !updatePopup->property("visible").toBool()) return 14;
         QMetaObject::invokeMethod(updatePopup, "close");
+        auto* donatePopup = root->findChild<QObject*>("donatePopup");
+        if (!donatePopup || !QMetaObject::invokeMethod(donatePopup, "open") ||
+            !donatePopup->property("visible").toBool() ||
+            donatePopup->property("internationalLink").toUrl() != QUrl("https://buymeacoffee.com/rommelcuneta")) return 17;
+        auto* donationContent = donatePopup->property("contentItem").value<QObject*>();
+        auto* donationQr = donationContent ? donationContent->findChild<QObject*>("donationQr") : nullptr;
+        const QStringList codes{"maya.jpg", "gcash.jpg", "maribank.jpg"};
+        for (int i = 0; i < codes.size(); ++i) {
+            const auto resource = "/assets/donate/" + codes[i];
+            if (!donationQr || !donatePopup->setProperty("selectedMethod", i) ||
+                donationQr->property("source").toUrl() != QUrl("qrc:" + resource) ||
+                QImage(':' + resource).isNull()) return 18;
+        }
+        QMetaObject::invokeMethod(donatePopup, "close");
         const auto activity = std::make_shared<cst::ConsumerActivity>(
             qEnvironmentVariable("CST_PROBE_CHANNEL").toStdWString(), cst::ConsumerActivity::Role::Report);
         auto* checkStatus = new QTimer(&app);
@@ -137,8 +151,9 @@ int main(int argc, char *argv[]) {
             auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
             if (!window || arguments.value(snapshotIndex + 1).isEmpty()) return 5;
             if (arguments.contains("--compact")) window->resize(600, 760);
-            if (arguments.contains("--quality-panel")) {
-                auto* popup=window->findChild<QObject*>("videoQualityPopup");
+            if (arguments.contains("--quality-panel") || arguments.contains("--donate-panel")) {
+                const char* name = arguments.contains("--donate-panel") ? "donatePopup" : "videoQualityPopup";
+                auto* popup=window->findChild<QObject*>(name);
                 if (!popup || !QMetaObject::invokeMethod(popup,"open")) return 9;
             }
             QTimer::singleShot(600, &app, [window, file = arguments.value(snapshotIndex + 1)] {

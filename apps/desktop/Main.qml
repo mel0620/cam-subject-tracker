@@ -493,6 +493,56 @@ Window {
             }
         }
     }
+    FormPopup {
+        id: donatePopup
+        objectName: "donatePopup"
+        property int selectedMethod: 0
+        readonly property var methods: [
+            { name: "Maya", image: "qrc:/assets/donate/maya.jpg" },
+            { name: "GCash", image: "qrc:/assets/donate/gcash.jpg" },
+            { name: "MariBank", image: "qrc:/assets/donate/maribank.jpg" }
+        ]
+        readonly property url internationalLink: "https://buymeacoffee.com/rommelcuneta"
+
+        contentItem: ColumnLayout {
+            spacing: 12
+            Heading { text: "Donate" }
+            Detail { Layout.fillWidth: true; text: "Choose a payment app, then scan its QR code." }
+            RowLayout {
+                Layout.fillWidth: true
+                Repeater {
+                    model: donatePopup.methods
+                    Action {
+                        required property int index
+                        required property var modelData
+                        Layout.fillWidth: true
+                        text: modelData.name
+                        primary: donatePopup.selectedMethod === index
+                        onClicked: donatePopup.selectedMethod = index
+                    }
+                }
+            }
+            Image {
+                objectName: "donationQr"
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: Math.min(280, donatePopup.availableWidth)
+                Layout.preferredHeight: Layout.preferredWidth
+                fillMode: Image.PreserveAspectFit
+                smooth: false
+                source: donatePopup.methods[donatePopup.selectedMethod].image
+                Accessible.name: donatePopup.methods[donatePopup.selectedMethod].name + " donation QR code"
+            }
+            Separator {}
+            RowLayout {
+                Layout.fillWidth: true
+                Detail { Layout.fillWidth: true; text: "International donations" }
+                Action {
+                    text: "Buy Me a Coffee"
+                    onClicked: Qt.openUrlExternally(donatePopup.internationalLink)
+                }
+            }
+        }
+    }
     FileDialog {
         id: syncFile
         title: "Select a recording"
@@ -1062,6 +1112,10 @@ Window {
                                 updatePopup.open()
                                 if (!studio.updateAvailable) updates.check()
                             }
+                        }
+                        Action {
+                            text: "Donate…"
+                            onClicked: donatePopup.open()
                         }
                         Detail { text: "v" + appVersion; font.pixelSize: 11 }
                     }

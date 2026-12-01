@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(CamSubjectTracker VERSION 0.5.5 LANGUAGES CXX RC)
+project(CamSubjectTracker VERSION 0.5.6 LANGUAGES CXX RC)
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
   message(FATAL_ERROR "Use an x64 MSVC developer environment.")
 endif()
@@ -56,7 +56,8 @@ set_source_files_properties(apps/desktop/app.rc PROPERTIES
 set_target_properties(cam_tracker PROPERTIES AUTOMOC ON)
 qt_add_resources(cam_tracker "ui" PREFIX "/" BASE apps/desktop FILES
   apps/desktop/Main.qml apps/desktop/SubjectBox.qml apps/desktop/StageZoneEditor.qml apps/desktop/Palettes.js apps/desktop/assets/app-icon.png apps/desktop/assets/Geist-Regular.ttf
-  apps/desktop/assets/Geist-Medium.ttf apps/desktop/assets/Geist-SemiBold.ttf)
+  apps/desktop/assets/Geist-Medium.ttf apps/desktop/assets/Geist-SemiBold.ttf
+  apps/desktop/assets/donate/maya.jpg apps/desktop/assets/donate/gcash.jpg apps/desktop/assets/donate/maribank.jpg)
 target_compile_definitions(cam_tracker PRIVATE CST_VERSION="${PROJECT_VERSION}")
 target_link_libraries(cam_tracker PRIVATE Qt6::Quick Qt6::Network test_pattern video_quality cfgmgr32 powrprof uuid shell32)
 install(TARGETS cam_tracker RUNTIME DESTINATION .)
