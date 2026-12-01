@@ -189,10 +189,16 @@ void runGraph(IBaseFilter* source, bool simulate, const std::wstring& channel) {
     check(grab->SetCallback(&samples, 0), "Attach sample callback");
     check(builder->RenderStream(&PIN_CATEGORY_CAPTURE, &MEDIATYPE_Video, source, tap.Get(), sink.Get()), "Connect graph");
     ComPtr<IMediaControl> control; check(graph.As(&control), "Graph control");
+    std::unique_ptr<cst::ConsumerActivity> activity;
+    if (simulate) {
+        activity = std::make_unique<cst::ConsumerActivity>(channel, cst::ConsumerActivity::Role::Watch);
+        if (activity->connected()) throw std::runtime_error("Idle capture graph reported active");
+    }
     check(control->Run(), "Run graph");
     try {
         if (simulate) {
             awaitFrames(samples.standby, "initial standby");
+            if (!activity->connected()) throw std::runtime_error("Active DirectShow graph was not detected");
             Child child; child.start(channel);
             awaitFrames(samples.live, "test pattern");
             const auto before = samples.standby.load();
@@ -210,6 +216,11 @@ void runGraph(IBaseFilter* source, bool simulate, const std::wstring& channel) {
         }
     } catch (...) { control->Stop(); throw; }
     check(control->Stop(), "Stop graph");
+    if (activity) {
+        const auto deadline = GetTickCount64() + 1000;
+        while (activity->connected() && GetTickCount64() < deadline) Sleep(25);
+        if (activity->connected()) throw std::runtime_error("Stopped capture graph still reported active");
+    }
     if (samples.errors || samples.live + samples.standby < 10) throw std::runtime_error("Invalid or missing video samples");
     std::cout << "{\"format\":\"RGB32 1920x1080 30fps\",\"liveFrames\":" << samples.live
               << ",\"standbyFrames\":" << samples.standby << ",\"sampleErrors\":" << samples.errors << "}\n";
@@ -217,8 +228,8 @@ void runGraph(IBaseFilter* source, bool simulate, const std::wstring& channel) {
 }
 int wmain(int argc, wchar_t** argv) {
     try {
-        if (argc == 3 && std::wstring_view(argv[1]) == L"--obs-connected") {
-            cst::ObsActivity activity(argv[2], cst::ObsActivity::Role::Watch);
+        if (argc == 3 && std::wstring_view(argv[1]) == L"--output-connected") {
+            cst::ConsumerActivity activity(argv[2], cst::ConsumerActivity::Role::Watch);
             return activity.connected() ? 0 : 1;
         }
         if (argc == 3 && std::wstring_view(argv[1]) == L"--hold-slots") {
@@ -228,7 +239,7 @@ int wmain(int argc, wchar_t** argv) {
             return 0;
         }
         Com com;
-        if (argc != 2) throw std::runtime_error("Usage: virtual_cam_probe --registered | --absent | --self-test | --hold-slots channel | --obs-connected channel");
+        if (argc != 2) throw std::runtime_error("Usage: virtual_cam_probe --registered | --absent | --self-test | --hold-slots channel | --output-connected channel");
         const std::wstring mode(argv[1]);
         if (mode == L"--self-test") {
             std::wstring channel = L"Probe." + std::to_wstring(GetCurrentProcessId());

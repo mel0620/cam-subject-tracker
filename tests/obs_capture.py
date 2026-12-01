@@ -204,7 +204,7 @@ def test(args, stack):
     def expect_obs(connected):
         started = time.monotonic()
         while True:
-            probe = subprocess.run([binary / "virtual_cam_probe.exe", "--obs-connected", channel],
+            probe = subprocess.run([binary / "virtual_cam_probe.exe", "--output-connected", channel],
                                    creationflags=subprocess.CREATE_NO_WINDOW, capture_output=True, timeout=2)
             if not probe.stderr and probe.returncode == (0 if connected else 1):
                 return time.monotonic() - started

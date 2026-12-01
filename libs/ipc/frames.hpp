@@ -55,11 +55,11 @@ private:
 };
 
 // Receivers report recent sample requests on the same channel as the video.
-class ObsActivity final {
+class ConsumerActivity final {
 public:
     enum class Role { Watch, Report };
-    ObsActivity(const std::wstring& channel, Role role);
-    ~ObsActivity();
+    ConsumerActivity(const std::wstring& channel, Role role);
+    ~ConsumerActivity();
     bool connected();
     void reportFrame();
 private:

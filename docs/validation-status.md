@@ -58,6 +58,10 @@ All 29 native tests passed. The detector fixture confirmed that turning Auto tra
 
 All 30 native tests passed on Windows 11. An empty device enumeration left the original capture worker and frame stream active. The DirectShow regression held the shared frame slots and observed continuous live samples, then verified standby and recovery after a publisher restart. OBS 33.0.1 loaded the candidate DLL and measured 30.02 fps over 12.29 seconds with zero standby frames during live playback, including four forced stalls. This used synthetic input. The Pocket 4 and church capture setup were unavailable for live verification.
 
+## General virtual camera output in build 0.5.4
+
+All 30 native tests passed on Windows 11. The DirectShow probe confirmed that the output status changes when a generic capture graph starts and stops. OBS 33.0.1 received the tracked output at 1080p30 and reported disconnected after the source closed. The person detector acquired a rear-facing subject in a still image and accepted a manual lock on that person in a two-person fixture. The fixture used a cropped and resized photo by Biswarup Ganguly. Live turns and vMix operation remain unverified. [Rear-facing photo and license](https://commons.wikimedia.org/wiki/File:Man_Standing_-_Back_View_-_Kolkata_2011-01-25_0239.JPG)
+
 The smoke and soak harnesses use OBS itself or its installed capture module. They use scoped per-user test registration when exercising a development build on a machine without a registered camera. Machine-wide deployment is exercised separately through the MSI lifecycle test. The repository includes a Windows CI job. Its remote run status must be checked after pushing to a GitHub repository.
 
 ## Release gate

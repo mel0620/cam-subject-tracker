@@ -163,14 +163,14 @@ void ProgramFrames::copyTo(std::span<Pixel> pixels) {
     }
 }
 
-struct ObsActivity::State {
+struct ConsumerActivity::State {
     std::wstring name;
     Role role;
     Handle mapping;
     std::unique_ptr<LONG64, Unmap> tick;
 
     State(const std::wstring& channel, Role role)
-        : name(objectPrefix(channel) + L".ObsActivity"), role(role) {
+        : name(objectPrefix(channel) + L".ConsumerActivity"), role(role) {
         if (role == Role::Report) {
             LogonSecurity security;
             mapping.reset(CreateFileMappingW(INVALID_HANDLE_VALUE, &security.attributes, PAGE_READWRITE,
@@ -184,16 +184,16 @@ struct ObsActivity::State {
         if (mapping) tick.reset(static_cast<LONG64*>(MapViewOfFile(mapping.get(), FILE_MAP_READ, 0, 0, sizeof(LONG64))));
     }
 };
-ObsActivity::ObsActivity(const std::wstring& channel, Role role) : s(std::make_unique<State>(channel, role)) {}
-ObsActivity::~ObsActivity() = default;
-bool ObsActivity::connected() {
+ConsumerActivity::ConsumerActivity(const std::wstring& channel, Role role) : s(std::make_unique<State>(channel, role)) {}
+ConsumerActivity::~ConsumerActivity() = default;
+bool ConsumerActivity::connected() {
     if (!s->tick && s->role == Role::Watch) s->watch();
     if (!s->tick) return false;
     const auto tick = std::atomic_ref<LONG64>(*s->tick).load(std::memory_order_acquire);
     const auto now = GetTickCount64();
     return tick > 0 && now - static_cast<ULONGLONG>(tick) <= 500;
 }
-void ObsActivity::reportFrame() {
+void ConsumerActivity::reportFrame() {
     if (s->tick && s->role == Role::Report) InterlockedExchange64(s->tick.get(), GetTickCount64());
 }
 }

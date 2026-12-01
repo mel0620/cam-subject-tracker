@@ -322,7 +322,7 @@ Window {
             QualitySlider { label: "Sharpness"; control: "sharpness"; signedValue: false }
             Detail {
                 Layout.fillWidth: true
-                text: "Adjustments apply to the video sent to OBS. Noise reduction works best on still areas."
+                text: "Adjustments apply to the virtual camera output. Noise reduction works best on still areas."
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -405,10 +405,10 @@ Window {
                                       ? cameraInput.audioOffset(Number(videoClap.text),Number(audioClap.text)) : undefined
         contentItem: ColumnLayout {
             spacing: 11
-            Heading { text: "OBS audio sync check" }
+            Heading { text: "Audio sync check" }
             Detail {
                 Layout.fillWidth: true
-                text: "Record one clap in OBS. Enter the time when the hands touch, then open the recording to find the audio peak. You can also enter both times manually."
+                text: "Record one clap in your streaming app. Enter the time when the hands touch, then open the recording to find the audio peak. You can also enter both times manually."
             }
             FieldLabel { text: "Video clap time (ms)" }
             FormField {
@@ -444,15 +444,15 @@ Window {
                 Layout.fillWidth: true
                 visible: videoClap.text.length > 0 && audioClap.text.length > 0
                 text: typeof syncPopup.offset !== "number" ? "Enter valid times from the same clap."
-                    : syncPopup.offset >= 0 ? "Set this offset for the microphone in OBS Advanced Audio Properties."
-                    : "Audio arrives late. Try this negative offset in OBS. If OBS cannot advance the audio far enough, delay the video by " + (-syncPopup.offset) + " ms."
+                    : syncPopup.offset >= 0 ? "Set this delay on the microphone input in your streaming app."
+                    : "If your streaming app supports negative audio offsets, enter this value. Otherwise delay the video by " + (-syncPopup.offset) + " ms."
             }
             Action { Layout.alignment: Qt.AlignRight; text: "Done"; onClicked: syncPopup.close() }
         }
     }
     FileDialog {
         id: syncFile
-        title: "Select an OBS recording"
+        title: "Select a recording"
         nameFilters: ["MP4 and MOV recordings (*.mp4 *.mov *.m4v)", "All files (*)"]
         onAccepted: cameraInput.scanAudioClap(selectedFile,Number(videoClap.text))
     }
@@ -488,12 +488,12 @@ Window {
                     elide: Text.ElideRight
                 }
                 StatusPill {
-                    objectName: "obsBadge"
-                    readonly property bool receivingVideo: monitor.obsConnected && monitor.live
-                    readonly property bool needsAttention: !monitor.registered || monitor.obsConnected
-                    label: receivingVideo ? "OBS connected"
-                           : monitor.obsConnected ? "OBS · no video"
-                           : monitor.registered ? "OBS disconnected" : "OBS camera unavailable"
+                    objectName: "outputBadge"
+                    readonly property bool receivingVideo: monitor.outputConnected && monitor.live
+                    readonly property bool needsAttention: !monitor.registered || monitor.outputConnected
+                    label: receivingVideo ? "Output connected"
+                           : monitor.outputConnected ? "Output on standby"
+                           : monitor.registered ? "Output disconnected" : "Virtual camera unavailable"
                     tone: receivingVideo ? studio.colors.accent : needsAttention ? studio.colors.warning : studio.colors.muted
                     tint: receivingVideo ? studio.colors.ready : needsAttention ? studio.colors.caution : studio.colors.neutral
                 }
@@ -932,11 +932,11 @@ Window {
                                 Layout.preferredWidth: 1
                                 Layout.alignment: Qt.AlignTop
                                 spacing: 4
-                                Heading { text: "OBS video" }
+                                Heading { text: "Virtual camera" }
                                 Detail {
                                     Layout.fillWidth: true
                                     text: monitor.registered
-                                          ? "Video Capture Device → Cam Subject Tracker Camera"
+                                          ? "In your streaming app, select Cam Subject Tracker Camera as the video source."
                                           : "Install the x64 MSI to register Cam Subject Tracker Camera."
                                 }
                             }
@@ -945,12 +945,12 @@ Window {
                                 Layout.preferredWidth: 1
                                 Layout.alignment: Qt.AlignTop
                                 spacing: 4
-                                Heading { text: "OBS audio" }
+                                Heading { text: "Camera audio" }
                                 Detail {
                                     Layout.fillWidth: true
                                     text: cameraInput.audioInputs.length
-                                          ? "Audio Input Capture → " + cameraInput.audioInputs.join(" or ")
-                                          : "Add Audio Input Capture and select your camera microphone or capture card."
+                                          ? "Add a separate audio input in your streaming app and choose " + cameraInput.audioInputs.join(" or ") + "."
+                                          : "Add your camera microphone or capture card as a separate audio input in your streaming app."
                                 }
                                     Action { text: "Check audio sync…"; onClicked: syncPopup.open() }
                             }

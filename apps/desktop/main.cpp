@@ -58,8 +58,8 @@ int main(int argc, char *argv[]) {
         auto* monitor = root->findChild<Monitor*>("monitor");
         auto* button = root->findChild<QObject*>("patternButton");
         auto* themeMenu = root->findChild<QObject*>("themeMenu");
-        auto* obsBadge = root->findChild<QObject*>("obsBadge");
-        if (!monitor || !button || !themeMenu || !obsBadge) return 2;
+        auto* outputBadge = root->findChild<QObject*>("outputBadge");
+        if (!monitor || !button || !themeMenu || !outputBadge) return 2;
         if (!QMetaObject::invokeMethod(themeMenu, "activated", Q_ARG(int, 2)) ||
             appearance.theme() != "light") return 7;
         const QRectF testZone(0.12,0.14,0.7,0.68);
@@ -80,26 +80,26 @@ int main(int argc, char *argv[]) {
         if (!qualityPopup || !QMetaObject::invokeMethod(qualityPopup,"open") ||
             !qualityPopup->property("visible").toBool()) return 9;
         QMetaObject::invokeMethod(qualityPopup,"close");
-        const auto activity = std::make_shared<cst::ObsActivity>(
-            qEnvironmentVariable("CST_PROBE_CHANNEL").toStdWString(), cst::ObsActivity::Role::Report);
+        const auto activity = std::make_shared<cst::ConsumerActivity>(
+            qEnvironmentVariable("CST_PROBE_CHANNEL").toStdWString(), cst::ConsumerActivity::Role::Report);
         auto* checkStatus = new QTimer(&app);
         QObject::connect(checkStatus, &QTimer::timeout, &app,
-            [monitor, button, obsBadge, activity, phase = 0]() mutable {
+            [monitor, button, outputBadge, activity, phase = 0]() mutable {
                 if (!monitor->message().isEmpty()) { QCoreApplication::exit(3); return; }
                 if (phase == 1 || phase == 2) activity->reportFrame();
-                const auto label = obsBadge->property("label").toString();
-                const auto disconnected = monitor->registered() ? "OBS disconnected" : "OBS camera unavailable";
+                const auto label = outputBadge->property("label").toString();
+                const auto disconnected = monitor->registered() ? "Output disconnected" : "Virtual camera unavailable";
                 if (phase == 0 && monitor->live()) {
-                    if (label != disconnected || monitor->obsConnected()) { QCoreApplication::exit(10); return; }
+                    if (label != disconnected || monitor->outputConnected()) { QCoreApplication::exit(10); return; }
                     phase = 1;
-                } else if (phase == 1 && monitor->obsConnected()) {
-                    if (label != "OBS connected") { QCoreApplication::exit(11); return; }
+                } else if (phase == 1 && monitor->outputConnected()) {
+                    if (label != "Output connected") { QCoreApplication::exit(11); return; }
                     phase = 2;
                     QMetaObject::invokeMethod(button, "clicked", Qt::QueuedConnection);
                 } else if (phase == 2 && !monitor->live() && !monitor->publishing()) {
-                    if (label != "OBS · no video") { QCoreApplication::exit(12); return; }
+                    if (label != "Output on standby") { QCoreApplication::exit(12); return; }
                     phase = 3;
-                } else if (phase == 3 && !monitor->obsConnected()) {
+                } else if (phase == 3 && !monitor->outputConnected()) {
                     QCoreApplication::exit(label == disconnected ? 0 : 13);
                 }
             });
