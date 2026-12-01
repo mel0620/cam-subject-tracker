@@ -32,6 +32,8 @@ signals:
     void progressChanged();
 
 private:
+    friend class UpdateManagerTest;
+
     struct Release {
         QString version;
         QUrl installer;

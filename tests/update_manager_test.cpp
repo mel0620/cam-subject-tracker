@@ -1,12 +1,18 @@
 #include "UpdateManager.hpp"
 
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
+#include <QProcess>
 #include <QTest>
 #include <QTimer>
 #include <cstring>
+#include <windows.h>
+#include <aclapi.h>
 
 namespace {
 class Reply final : public QNetworkReply {
@@ -51,7 +57,7 @@ private:
 
 class Feed final : public QNetworkAccessManager {
 public:
-    const QByteArray originalInstaller = "installer test bytes";
+    QByteArray originalInstaller = "installer test bytes";
     QByteArray installer = originalInstaller;
     QByteArray metadata;
     int status = 200;
@@ -78,6 +84,27 @@ protected:
         return new Reply(request, installer, 200, this);
     }
 };
+
+bool hasInstallerRead(const QString& filename, WELL_KNOWN_SID_TYPE type) {
+    BYTE sid[SECURITY_MAX_SID_SIZE]{};
+    DWORD size = sizeof(sid);
+    if (!CreateWellKnownSid(type, nullptr, sid, &size)) return false;
+    auto path = QDir::toNativeSeparators(filename).toStdWString();
+    PACL acl{};
+    PSECURITY_DESCRIPTOR descriptor{};
+    if (GetNamedSecurityInfoW(path.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                              nullptr, nullptr, &acl, nullptr, &descriptor) != ERROR_SUCCESS) return false;
+    const std::unique_ptr<void, decltype(&LocalFree)> security(descriptor, LocalFree);
+    if (!acl) return false;
+    for (DWORD i = 0; i < acl->AceCount; ++i) {
+        void* raw{};
+        if (!GetAce(acl, i, &raw) || static_cast<ACE_HEADER*>(raw)->AceType != ACCESS_ALLOWED_ACE_TYPE) continue;
+        auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw);
+        if (EqualSid(sid, &ace->SidStart) &&
+            (ace->Mask & (FILE_READ_DATA | FILE_EXECUTE)) == (FILE_READ_DATA | FILE_EXECUTE)) return true;
+    }
+    return false;
+}
 }
 
 class UpdateManagerTest final : public QObject {
@@ -99,6 +126,9 @@ private slots:
         QTRY_COMPARE(updates.state(), UpdateManager::Ready);
         QCOMPARE(updates.progress(), 100);
         QCOMPARE(feed.lastRequest.host(), "github.com");
+        QVERIFY(hasInstallerRead(updates.downloadDir_->path(), WinLocalSystemSid));
+        QVERIFY(hasInstallerRead(updates.installerPath_, WinLocalSystemSid));
+        QVERIFY(hasInstallerRead(updates.installerPath_, WinBuiltinAdministratorsSid));
     }
 
     void filtersNonUpgradesAndUnverifiedAssets() {
@@ -122,6 +152,37 @@ private slots:
         feed.status = 404;
         updates.check();
         QTRY_COMPARE(updates.state(), UpdateManager::Current);
+    }
+
+    void windowsInstallerReadsDownloadedPackage() {
+        const auto source = qEnvironmentVariable("CST_UPDATE_TEST_MSI");
+        const auto destination = qEnvironmentVariable("CST_UPDATE_TEST_DESTINATION");
+        if (source.isEmpty() || destination.isEmpty()) QSKIP("Set the MSI and a clean extraction path to run this check.");
+        QFile msi(source);
+        QVERIFY(msi.open(QIODevice::ReadOnly));
+        QVERIFY(!QDir(destination).exists());
+        QVERIFY(QDir().mkpath(destination));
+
+        Feed feed;
+        feed.originalInstaller = msi.readAll();
+        feed.installer = feed.originalInstaller;
+        QVERIFY(!feed.installer.isEmpty());
+        feed.publish("0.5.7");
+        UpdateManager updates("0.5.6", &feed);
+        updates.check();
+        QTRY_COMPARE(updates.state(), UpdateManager::Available);
+        updates.download();
+        QTRY_COMPARE(updates.state(), UpdateManager::Ready);
+
+        QProcess installer;
+        installer.start("msiexec.exe", {"/a", QDir::toNativeSeparators(updates.installerPath_),
+            "TARGETDIR=" + QDir::toNativeSeparators(destination), "/qn",
+            "/l*v", QDir(destination).filePath("extract.log")});
+        QVERIFY(installer.waitForStarted());
+        QVERIFY(installer.waitForFinished(45000));
+        QCOMPARE(installer.exitCode(), 0);
+        QDirIterator payload(destination, {"cam_tracker.exe"}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY(payload.hasNext());
     }
 };
 

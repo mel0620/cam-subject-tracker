@@ -18,7 +18,7 @@ The badge shows **Output connected** when an app is pulling live video, **Output
 
 ### App updates
 
-Starting with version 0.5.5, the app checks for published GitHub releases at startup and periodically while open. You can also open **Updates…** at the bottom of the window. Choose **Download update**, close the apps using the virtual camera, then choose **Install update** to start Windows Installer. Close the tracker and streaming apps before manually upgrading from older versions.
+The app checks for published GitHub releases at startup and periodically while open. You can also open **Updates…** at the bottom of the window. Choose **Download update**, close the apps using the virtual camera, then choose **Install update** to start Windows Installer. If the updater in 0.5.5 or 0.5.6 reports that Windows cannot open the MSI, close the tracker and any streaming apps and install the newer MSI manually once.
 
 ### Camera audio
 

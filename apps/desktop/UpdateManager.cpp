@@ -8,6 +8,7 @@
 #include <QNetworkReply>
 #include <QRegularExpression>
 #include <windows.h>
+#include <aclapi.h>
 #include <shellapi.h>
 
 namespace {
@@ -22,6 +23,36 @@ QNetworkRequest requestFor(const QUrl& url, QNetworkRequest::RedirectPolicy poli
     request.setRawHeader("User-Agent", "Cam-Subject-Tracker");
     request.setTransferTimeout(20000);
     return request;
+}
+
+bool allowInstallerRead(const QString& directory) {
+    auto path = QDir::toNativeSeparators(directory).toStdWString();
+    PACL existing{};
+    PSECURITY_DESCRIPTOR descriptor{};
+    if (GetNamedSecurityInfoW(path.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                              nullptr, nullptr, &existing, nullptr, &descriptor) != ERROR_SUCCESS) return false;
+    const std::unique_ptr<void, decltype(&LocalFree)> original(descriptor, LocalFree);
+    if (!existing) return false;
+
+    // QTemporaryDir gives the app owner private access. The elevated installer
+    // and its service account also need to read the package and traverse this directory.
+    BYTE systemSid[SECURITY_MAX_SID_SIZE]{}, adminsSid[SECURITY_MAX_SID_SIZE]{};
+    DWORD systemSize = sizeof(systemSid), adminsSize = sizeof(adminsSid);
+    if (!CreateWellKnownSid(WinLocalSystemSid, nullptr, systemSid, &systemSize) ||
+        !CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, adminsSid, &adminsSize)) return false;
+    EXPLICIT_ACCESSW grants[2]{};
+    BuildTrusteeWithSidW(&grants[0].Trustee, systemSid);
+    BuildTrusteeWithSidW(&grants[1].Trustee, adminsSid);
+    for (auto& grant : grants) {
+        grant.grfAccessPermissions = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
+        grant.grfAccessMode = GRANT_ACCESS;
+        grant.grfInheritance = OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE;
+    }
+    PACL updated{};
+    if (SetEntriesInAclW(2, grants, existing, &updated) != ERROR_SUCCESS) return false;
+    const std::unique_ptr<void, decltype(&LocalFree)> permissions(updated, LocalFree);
+    return SetNamedSecurityInfoW(path.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                                 nullptr, nullptr, updated, nullptr) == ERROR_SUCCESS;
 }
 }
 
@@ -101,6 +132,11 @@ void UpdateManager::download() {
     downloadDir_ = std::make_unique<QTemporaryDir>();
     if (!downloadDir_->isValid()) {
         setState(Available, "Could not create a folder for the update.");
+        return;
+    }
+    if (!allowInstallerRead(downloadDir_->path())) {
+        downloadDir_.reset();
+        setState(Available, "Could not give Windows Installer access to the update folder.");
         return;
     }
     installerPath_ = downloadDir_->filePath(update_.installer.fileName());
