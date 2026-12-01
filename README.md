@@ -16,6 +16,10 @@ The badge shows **Output connected** when an app is pulling live video, **Output
 - **OBS Studio** — Open **Sources → + → Video Capture Device** and select **Cam Subject Tracker Camera**.
 - **vMix** — Open **Add Input → Camera** and look for **Cam Subject Tracker Camera** in the device list. [vMix camera input guide](https://www.vmix.com/help29/Capture.html)
 
+### App updates
+
+Starting with version 0.5.5, the app checks for published GitHub releases at startup and periodically while open. You can also open **Updates…** at the bottom of the window. Choose **Download update**, close the apps using the virtual camera, then choose **Install update** to start Windows Installer. Close the tracker and streaming apps before manually upgrading from older versions.
+
 ### Camera audio
 
 Add your physical camera microphone or HDMI capture-card audio as a separate input in your streaming app. **Camera audio** shows the Windows input name when it can match it to your camera. Confirm that the input's audio meter moves.

@@ -40,7 +40,7 @@ All 17 native tests passed. The two-person fixture exercised detection, selectio
 
 ## Appearance in build 0.4.3
 
-All 19 native tests passed. Tests checked the theme menu, saved preferences, temporary preview overrides, and test-pattern output in Light mode. The four palettes were rendered at desktop size, and Light was also inspected in the compact layout. The developer credit is visible in the footer and links to [rommelcuneta.com](https://rommelcuneta.com/).
+All 19 native tests passed. Tests checked the theme menu, saved preferences, temporary preview overrides, and test-pattern output in Light mode. The four palettes were rendered at desktop size, and Light was also inspected in the compact layout.
 
 ## Crowded-scene lock in build 0.4.4
 

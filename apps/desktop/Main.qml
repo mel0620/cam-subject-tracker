@@ -19,6 +19,9 @@ Window {
     readonly property var colors: Palettes.get(appearance.theme)
     readonly property bool fullPreview: cameraInput.picking || cameraInput.editingZone
     readonly property bool directorReady: monitor.live && cameraInput.active
+    readonly property bool updateAvailable: updates.state === UpdateState.Available
+                                            || updates.state === UpdateState.Downloading
+                                            || updates.state === UpdateState.Ready
     readonly property var shotNames: ["Wide Stage", "Pulpit", "Center Stage"]
     readonly property url appIcon: "qrc:/assets/app-icon.png"
 
@@ -450,6 +453,46 @@ Window {
             Action { Layout.alignment: Qt.AlignRight; text: "Done"; onClicked: syncPopup.close() }
         }
     }
+    FormPopup {
+        id: updatePopup
+        objectName: "updatePopup"
+        contentItem: ColumnLayout {
+            spacing: 11
+            Heading { text: "App updates" }
+            Detail { text: "Installed version " + appVersion }
+            Detail {
+                Layout.fillWidth: true
+                visible: updates.message.length > 0
+                text: updates.message
+            }
+            ProgressBar {
+                Layout.fillWidth: true
+                visible: updates.state === UpdateState.Downloading
+                from: 0
+                to: 100
+                value: updates.progress
+                Accessible.name: "Installer download progress"
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Action { text: "Close"; onClicked: updatePopup.close() }
+                Action {
+                    primary: true
+                    enabled: updates.state !== UpdateState.Checking && updates.state !== UpdateState.Downloading
+                    text: updates.state === UpdateState.Ready ? "Install update"
+                          : updates.state === UpdateState.Available ? "Download update"
+                          : updates.state === UpdateState.Downloading ? updates.progress + "%"
+                          : updates.state === UpdateState.Checking ? "Checking…" : "Check for updates"
+                    onClicked: {
+                        if (updates.state === UpdateState.Ready) updates.install()
+                        else if (updates.state === UpdateState.Available) updates.download()
+                        else updates.check()
+                    }
+                }
+            }
+        }
+    }
     FileDialog {
         id: syncFile
         title: "Select a recording"
@@ -513,6 +556,23 @@ Window {
             }
         }
         Separator {}
+
+        Rectangle {
+            Layout.fillWidth: true
+            visible: studio.updateAvailable
+            implicitHeight: 54
+            color: studio.colors.surface
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 24
+                anchors.rightMargin: 24
+                FieldLabel { Layout.fillWidth: true; text: "Update available · v" + updates.version }
+                Action {
+                    text: updates.state === UpdateState.Ready ? "Installer ready…" : "View update…"
+                    onClicked: updatePopup.open()
+                }
+            }
+        }
 
         ScrollView {
             id: scroll
@@ -994,6 +1054,14 @@ Window {
                             }
                             ToolTip.visible: hovered
                             ToolTip.text: "rommelcuneta.com"
+                        }
+                        Action {
+                            text: "Updates…"
+                            Accessible.name: "Check for app updates"
+                            onClicked: {
+                                updatePopup.open()
+                                if (!studio.updateAvailable) updates.check()
+                            }
                         }
                         Detail { text: "v" + appVersion; font.pixelSize: 11 }
                     }

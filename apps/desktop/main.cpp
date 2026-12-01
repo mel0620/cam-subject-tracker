@@ -3,6 +3,7 @@
 #include "CameraInput.hpp"
 #include "Appearance.hpp"
 #include "DirectorHotkeys.hpp"
+#include "UpdateManager.hpp"
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QSysInfo>
@@ -31,6 +32,7 @@ int main(int argc, char *argv[]) {
         QStandardPaths::setTestModeEnabled(true);
     }
     qmlRegisterType<Monitor>("CamTracker", 1, 0, "OutputMonitor");
+    qmlRegisterUncreatableType<UpdateManager>("CamTracker", 1, 0, "UpdateState", "Use the app update manager");
     DISPLAY_DEVICEW adapter{};
     adapter.cb = sizeof(adapter);
     CameraInput input(exerciseOutput || smokeTest
@@ -41,12 +43,20 @@ int main(int argc, char *argv[]) {
     const auto previewTheme = smokeTest || exerciseOutput
         ? (themeIndex >= 0 ? arguments.value(themeIndex + 1, "slate") : QStringLiteral("slate")) : QString{};
     Appearance appearance(appData.filePath("appearance.ini"), previewTheme);
+    UpdateManager updates(app.applicationVersion());
+    QTimer updateTimer;
+    if (!smokeTest && !exerciseOutput) {
+        QTimer::singleShot(3000, &updates, &UpdateManager::check);
+        QObject::connect(&updateTimer, &QTimer::timeout, &updates, &UpdateManager::check);
+        updateTimer.start(6 * 60 * 60 * 1000);
+    }
     QQmlApplicationEngine engine;
     auto *context = engine.rootContext();
     context->setContextProperty("uiFont", uiFont);
     context->setContextProperty("cameraInput",&input);
     context->setContextProperty("directorHotkeys",&directorHotkeys);
     context->setContextProperty("appearance",&appearance);
+    context->setContextProperty("updates", &updates);
     context->setContextProperty("appVersion", app.applicationVersion());
     context->setContextProperty("systemName", QSysInfo::prettyProductName());
     context->setContextProperty("graphicsName", EnumDisplayDevicesW(nullptr, 0, &adapter, 0)
@@ -80,6 +90,10 @@ int main(int argc, char *argv[]) {
         if (!qualityPopup || !QMetaObject::invokeMethod(qualityPopup,"open") ||
             !qualityPopup->property("visible").toBool()) return 9;
         QMetaObject::invokeMethod(qualityPopup,"close");
+        auto* updatePopup = root->findChild<QObject*>("updatePopup");
+        if (!updatePopup || !QMetaObject::invokeMethod(updatePopup, "open") ||
+            !updatePopup->property("visible").toBool()) return 14;
+        QMetaObject::invokeMethod(updatePopup, "close");
         const auto activity = std::make_shared<cst::ConsumerActivity>(
             qEnvironmentVariable("CST_PROBE_CHANNEL").toStdWString(), cst::ConsumerActivity::Role::Report);
         auto* checkStatus = new QTimer(&app);
@@ -109,7 +123,15 @@ int main(int argc, char *argv[]) {
     }
     if (smokeTest) {
         const int snapshotIndex = arguments.indexOf("--snapshot");
-        if (snapshotIndex < 0) {
+        if (arguments.contains("--check-update-feed")) {
+            QObject::connect(&updates, &UpdateManager::changed, &app, [&updates] {
+                if (updates.state() == UpdateManager::Checking) return;
+                QCoreApplication::exit(updates.state() == UpdateManager::Current ||
+                                       updates.state() == UpdateManager::Available ? 0 : 15);
+            });
+            QTimer::singleShot(0, &updates, &UpdateManager::check);
+            QTimer::singleShot(25000, &app, [] { QCoreApplication::exit(16); });
+        } else if (snapshotIndex < 0) {
             QTimer::singleShot(250, &app, &QGuiApplication::quit);
         } else {
             auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
