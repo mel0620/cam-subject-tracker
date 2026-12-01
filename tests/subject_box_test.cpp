@@ -11,6 +11,51 @@
 class SubjectBoxTest : public QObject {
     Q_OBJECT
 private slots:
+    void unavailableActionKeepsItsHintAndRejectsClicks() {
+        QQuickWindow window;
+        window.resize(320,240);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls.Basic
+            import "Palettes.js" as Palettes
+            AppButton {
+                colors: Palettes.get("slate")
+                fontName: "Segoe UI"
+                text: "Stop"
+                available: false
+                disabledReason: "Choose a camera to start the feed."
+                readonly property bool hintVisible: ToolTip.visible
+                readonly property string shownHint: ToolTip.text
+            }
+        )", QUrl("qrc:/TestAppButton.qml"));
+        std::unique_ptr<QObject> button(component.create());
+        QVERIFY2(button, qPrintable(component.errorString()));
+        auto* item = qobject_cast<QQuickItem*>(button.get());
+        QVERIFY(item);
+        item->setParentItem(window.contentItem());
+        item->setPosition({40,60});
+        item->setSize({120,36});
+        QSignalSpy clicks(item, SIGNAL(clicked()));
+        QVERIFY(clicks.isValid());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTest::mouseMove(&window, QPoint(100,78));
+        QTRY_COMPARE(window.cursor().shape(), Qt::ForbiddenCursor);
+        QTRY_VERIFY(item->property("hintVisible").toBool());
+        QCOMPARE(item->property("shownHint").toString(), "Choose a camera to start the feed.");
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, QPoint(100,78));
+        QCOMPARE(clicks.size(), 0);
+        QVERIFY(item->setProperty("available", true));
+        QTRY_VERIFY(!item->property("hintVisible").toBool());
+        QTest::mouseMove(&window, QPoint(10,10));
+        QTest::mouseMove(&window, QPoint(101,78));
+        QTRY_COMPARE(window.cursor().shape(), Qt::PointingHandCursor);
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, QPoint(101,78));
+        QCOMPARE(clicks.size(), 1);
+    }
+
     void refreshBetweenPressAndReleaseKeepsTheSelectedPerson() {
         QQuickWindow window;
         window.resize(320,240);

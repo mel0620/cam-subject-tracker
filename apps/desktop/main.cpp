@@ -79,8 +79,8 @@ int main(int argc, char *argv[]) {
             QMouseEvent hover(QEvent::MouseMove, point, window->mapToGlobal(point.toPoint()),
                               Qt::NoButton, Qt::NoButton, Qt::NoModifier);
             QCoreApplication::sendEvent(window, &hover);
-            if (stopCamera->isEnabled() || !stopCamera->property("disabledHovered").toBool() ||
-                window->cursor().shape() != Qt::ArrowCursor) QCoreApplication::exit(19);
+            if (stopCamera->property("available").toBool() || !stopCamera->property("disabledHovered").toBool() ||
+                window->cursor().shape() != Qt::ForbiddenCursor) QCoreApplication::exit(19);
         });
         if (!QMetaObject::invokeMethod(themeMenu, "activated", Q_ARG(int, 2)) ||
             appearance.theme() != "light") return 7;
