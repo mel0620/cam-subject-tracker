@@ -8,7 +8,7 @@ Developed by [Rommel Cuneta](https://rommelcuneta.com).
 
 ## Try the camera
 
-1. Install **Cam Subject Tracker Setup.msi** and start **Cam Subject Tracker** from the Start menu.
+1. Install the Windows x64 MSI from [GitHub Releases](https://github.com/mel0620/cam-subject-tracker/releases) or [build it locally](#build-and-package). Start **Cam Subject Tracker** from the Start menu.
 2. Select your capture card or webcam in **Select an input camera**. Leave **Automatic format** selected initially. The output monitor shows the live image. To check the output with color bars, stop the camera and select **Start test pattern**.
 3. In your streaming app, add **Cam Subject Tracker Camera** as a video input. Use the default format or select **1920 × 1080 at 30 fps**.
 4. With **Auto reconnect** enabled, unplug and reattach the selected camera. The same virtual camera source should show standby, then return to live video. Use **Reconnect** to force a fresh session. **Stop** cancels retries.
@@ -70,6 +70,10 @@ Bootstrap downloads the pinned dependencies to `.build-tools/`. The build comman
 | `virtual_cam_probe.exe` | Device discovery, format, sample delivery and restart checks |
 
 For a development run, add `.build-tools/Qt/6.5.3/msvc2019_64/bin` to PATH and launch `out/build/bin/cam_tracker.exe`. Install the MSI to register the camera with Windows.
+
+### Prepare a release
+
+Set the product version in `CMakeLists.txt` and push a matching tag such as `v0.5.4`. After the Windows build and installer lifecycle tests pass, GitHub Actions creates a draft release with the standalone MSI and its SHA-256 checksum. See the [public release checklist](docs/validation-status.md#release-gate).
 
 ## Project documentation
 
