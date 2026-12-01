@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(CamSubjectTracker VERSION 0.5.7 LANGUAGES CXX RC)
+project(CamSubjectTracker VERSION 0.5.8 LANGUAGES CXX RC)
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
   message(FATAL_ERROR "Use an x64 MSVC developer environment.")
 endif()

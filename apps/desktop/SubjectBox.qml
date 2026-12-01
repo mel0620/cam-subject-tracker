@@ -19,6 +19,10 @@ AbstractButton {
     width: shown && parent ? shown.w * parent.width : 0
     height: shown && parent ? shown.h * parent.height : 0
     hoverEnabled: true
+    HoverHandler {
+        enabled: parent.enabled
+        cursorShape: Qt.PointingHandCursor
+    }
 
     onPressed: pressedDetection = detection
     onCanceled: pressedDetection = null

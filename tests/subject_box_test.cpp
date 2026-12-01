@@ -32,6 +32,12 @@ private slots:
         QVERIFY(selection.isValid());
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTest::mouseMove(&window,QPoint(67,77));
+        QTRY_COMPARE(window.cursor().shape(), Qt::PointingHandCursor);
+        item->setEnabled(false);
+        QTest::mouseMove(&window,QPoint(68,78));
+        QTRY_COMPARE(window.cursor().shape(), Qt::ArrowCursor);
+        item->setEnabled(true);
         QTest::mousePress(&window,Qt::LeftButton,Qt::NoModifier,QPoint(67,77));
         QVERIFY(item->property("pressed").toBool());
         QVERIFY(item->setProperty("detection",second));

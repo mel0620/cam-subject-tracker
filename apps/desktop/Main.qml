@@ -77,6 +77,11 @@ Window {
         }
     }
 
+    component ButtonCursor: HoverHandler {
+        enabled: parent.enabled
+        cursorShape: Qt.PointingHandCursor
+    }
+
     component Action: Button {
         id: button
         property bool primary: false
@@ -87,6 +92,7 @@ Window {
         implicitHeight: 36
         leftPadding: 13
         rightPadding: 13
+        ButtonCursor {}
         contentItem: Text {
             text: button.text
             font: button.font
@@ -113,6 +119,7 @@ Window {
         implicitHeight: 36
         leftPadding: 11
         rightPadding: 28
+        ButtonCursor {}
         indicator: Canvas {
             x: select.width - width - 12
             y: (select.height - height) / 2
@@ -153,6 +160,7 @@ Window {
             highlighted: select.highlightedIndex === index
             leftPadding: 8
             rightPadding: 8
+            ButtonCursor {}
             contentItem: Text {
                 text: option.text
                 font: select.font
@@ -189,6 +197,7 @@ Window {
         font.pixelSize: 13
         implicitHeight: 30
         padding: 0
+        ButtonCursor {}
         contentItem: Text {
             text: setting.text
             font: setting.font
@@ -1089,6 +1098,7 @@ Window {
                             implicitHeight: 25
                             Accessible.description: "Opens rommelcuneta.com"
                             onClicked: Qt.openUrlExternally("https://rommelcuneta.com/")
+                            ButtonCursor {}
                             contentItem: Detail {
                                 text: developerCredit.text
                                 color: studio.colors.accent
