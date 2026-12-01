@@ -4,6 +4,8 @@ Cam Subject Tracker follows a person in a webcam or capture-card feed and sends 
 
 You can switch between connected cameras. The app tracks and outputs **one camera at a time**. It remembers the selected camera, retries after device loss, and holds the last good picture through short gaps. For longer gaps, the output goes to standby.
 
+Cam Subject Tracker is free to use. Its source code is available under the [MIT License](LICENSE).
+
 ## Try the camera
 
 1. Install the Windows x64 MSI from [GitHub Releases](https://github.com/mel0620/cam-subject-tracker/releases) or [build it locally](#build-and-package). Start **Cam Subject Tracker** from the Start menu.
@@ -82,3 +84,7 @@ Set the product version in `CMakeLists.txt` and push a matching tag such as `v0.
 - [Virtual camera and frame format](docs/virtual-camera.md)
 - [OBS validation, troubleshooting, and installer rollback](docs/obs-validation.md)
 - [License](LICENSE) and [third-party notices](NOTICE.md)
+
+## Support development
+
+Donations are optional. Use **Donate…** in the app for Maya, GCash, and MariBank QR codes, or support the project through [Buy Me a Coffee](https://buymeacoffee.com/rommelcuneta).
