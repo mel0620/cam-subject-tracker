@@ -389,21 +389,254 @@ TEST(SubjectFollowing, LearnsALightingChangeOnAnUnbrokenTrack) {
     Stage stage;
     stage.lockSubject(1,0.3);
     const int revision = stage.framing.memory().revision();
-    for (int i=0; i<2; ++i) { stage.see(1,0.3,50); stage.step(4); }
+    for (int i=0; i<2; ++i) { stage.see(1,0.4,50); stage.step(4); }
     EXPECT_EQ(stage.framing.memory().revision(),revision);
-    stage.see(1,0.3,50);
+    stage.see(1,0.4,50);
     stage.step(4);
     EXPECT_NE(stage.framing.memory().revision(),revision);
     EXPECT_TRUE(stage.following(1));
-    EXPECT_GT(stage.framing.memory().match(*stage.matching(0.3,50)),0.62);
+    EXPECT_GT(stage.framing.memory().match(*stage.matching(0.4,50)),0.62);
 }
 TEST(SubjectFollowing, LowLooksThatDisagreeAreNotLearned) {
     Stage stage;
     stage.lockSubject(1,0.3);
     const int revision = stage.framing.memory().revision();
-    stage.watch(5s,{{1,0.3}});
+    stage.watch(5s,{{1,0.4}});
     EXPECT_EQ(stage.framing.memory().revision(),revision);
     EXPECT_TRUE(stage.following(1));
+}
+TEST(SubjectFollowing, AnUnflaggedSwitchToAStrangerIsDroppedAndNeverLearned) {
+    Stage stage;
+    stage.lockSubject(1,0.3);
+    const int revision = stage.framing.memory().revision();
+    for (int i=0; i<2; ++i) {
+        stage.see(1,0.26,50);
+        stage.step(4);
+        EXPECT_TRUE(stage.following(1));
+        // Everyone should be described while the subject is in question.
+        EXPECT_TRUE(stage.framing.attention().searching);
+        EXPECT_FALSE(stage.framing.remembering());
+    }
+    stage.see(1,0.26,50);
+    stage.step();
+    EXPECT_EQ(stage.framing.attention().subject,-1);
+    for (int i=0; i<20; ++i) { stage.see(1,0.26,50); stage.step(4); }
+    EXPECT_TRUE(stage.lost());
+    EXPECT_TRUE(stage.framing.manual());
+    EXPECT_EQ(stage.framing.memory().revision(),revision);
+}
+TEST(SubjectFollowing, AStrangerWithSomeMiddlingLooksIsNotLearned) {
+    Stage stage;
+    stage.lockSubject(1,0.3);
+    const int revision = stage.framing.memory().revision();
+    for (double match : {0.3,0.38,0.38,0.38,0.3,0.38,0.3}) { stage.see(1,match,50); stage.step(4); }
+    EXPECT_EQ(stage.framing.attention().subject,-1);
+    EXPECT_EQ(stage.framing.memory().revision(),revision);
+}
+TEST(SubjectFollowing, AnUnflaggedSwitchMovesBackToTheVisibleSubject) {
+    for (const bool subjectDescribedFirst : {false,true}) {
+        Stage stage;
+        stage.lockSubject(1,0.3);
+        stage.enter(2,0.6);
+        stage.watch(2s,{{1,Stage::Subject},{2,0.26}});
+        const int revision = stage.framing.memory().revision();
+        stage.see(subjectDescribedFirst ? 2 : 1,subjectDescribedFirst ? 0.75 : 0.26);
+        stage.step();
+        EXPECT_TRUE(stage.following(1));
+        stage.see(subjectDescribedFirst ? 1 : 2,subjectDescribedFirst ? 0.26 : 0.75);
+        stage.step();
+        EXPECT_TRUE(stage.following(2));
+        EXPECT_EQ(stage.framing.memory().revision(),revision);
+    }
+}
+TEST(SubjectFollowing, OnePoorLookDoesNotMoveToAKnownLookAlike) {
+    Stage stage;
+    stage.lockSubject(1,0.3);
+    stage.enter(2,0.6);
+    stage.watch(2s,{{1,Stage::Subject},{2,0.68}});
+    stage.see(1,0.3);
+    stage.see(2,0.68);
+    stage.step(4);
+    EXPECT_TRUE(stage.following(1));
+    stage.watch(1s,{{1,Stage::Subject}});
+    EXPECT_TRUE(stage.following(1));
+    EXPECT_FALSE(stage.framing.attention().searching);
+}
+TEST(SubjectFollowing, NoLightingChangeIsLearnedWhileSomeoneElseMatchesBetter) {
+    Stage stage;
+    stage.lockSubject(1,0.3);
+    stage.enter(2,0.6);
+    stage.watch(2s,{{1,Stage::Subject},{2,0.26}});
+    const int revision = stage.framing.memory().revision();
+    for (int i=0; i<5; ++i) { stage.see(1,0.4,50); stage.see(2,0.55); stage.step(4); }
+    EXPECT_EQ(stage.framing.memory().revision(),revision);
+    stage.see(2,0.75);
+    stage.step();
+    EXPECT_TRUE(stage.following(2));
+}
+TEST(SubjectFollowing, SomeoneRuledOutWhoNowClearlyMatchesIsACandidateAgain) {
+    Stage stage;
+    stage.lockSubject(1,0.1);
+    stage.enter(2,0.6);
+    stage.watch(2s,{{1,Stage::Subject},{2,0.26}});
+    stage.leave(1);
+    stage.watch(5s,{{2,0.75}});
+    EXPECT_TRUE(stage.following(2));
+}
+TEST(SubjectFollowing, GoodLooksKeepTheSubjectThroughARecurringDoubt) {
+    Stage stage;
+    stage.lockSubject(1,0.3);
+    stage.enter(2,0.35);
+    stage.meet(1,2);
+    stage.step(2);
+    stage.leave(2);
+    stage.separate(1,2);
+    stage.leave(2);
+    stage.enter(3,0.7);
+    for (int i=0; i<40; ++i) {
+        const int revision = stage.framing.memory().revision();
+        stage.see(1,i<4 ? 0.7 : i==4 ? 0.56 : i%3 ? 0.7 : 0.5);
+        stage.step();
+        // The confirmations add up, so a middling look is learned again.
+        if (i==4) EXPECT_NE(stage.framing.memory().revision(),revision);
+        stage.person(1).doubtful = true;
+        stage.step(3);
+        ASSERT_TRUE(stage.following(1)) << i;
+    }
+}
+TEST(SubjectFollowing, RecurringDoubtDoesNotPreventRecovery) {
+    Stage stage;
+    stage.lockSubject(1,0.1);
+    stage.leave(1);
+    stage.step(40);
+    stage.enter(2,0.6);
+    for (int i=0; i<4; ++i) {
+        stage.see(2,0.75);
+        stage.step();
+        stage.person(2).doubtful = true;
+        stage.step(2);
+    }
+    EXPECT_TRUE(stage.following(2));
+}
+TEST(SubjectFollowing, AChangedPersonStartsFreshEvidenceAfterARecurringDoubt) {
+    Stage stage;
+    stage.lockSubject(1,0.1);
+    stage.leave(1);
+    stage.step(40);
+    stage.enter(2,0.6);
+    for (double match : {0.8,0.2,0.8}) {
+        stage.see(2,match);
+        stage.step();
+        stage.person(2).doubtful = true;
+        stage.step(3);
+    }
+    EXPECT_TRUE(stage.lost());
+}
+TEST(SubjectFollowing, MiddlingLooksBetweenPoorOnesAreNotLearned) {
+    Stage stage;
+    stage.lockSubject(1,0.3);
+    const int revision = stage.framing.memory().revision();
+    for (double match : {0.3,0.5,0.3,0.5,0.3}) { stage.see(1,match); stage.step(4); }
+    EXPECT_EQ(stage.framing.attention().subject,-1);
+    EXPECT_EQ(stage.framing.memory().revision(),revision);
+}
+TEST(SubjectFollowing, AMiddlingLookStillMovesToAClearlyBetterPerson) {
+    Stage stage;
+    stage.lockSubject(1,0.3);
+    stage.enter(2,0.6);
+    stage.watch(1s,{{1,Stage::Subject},{2,0.26}});
+    stage.see(1,0.5);
+    stage.see(2,0.8);
+    stage.step();
+    EXPECT_TRUE(stage.following(2));
+}
+// The other person's doubt is all that shows the subject met someone while out of sight.
+TEST(SubjectFollowing, ReturningFromAMeetingMustBeVerifiedEvenWithoutDoubt) {
+    for (const double match : {0.08,0.4}) for (const bool rivalVisible : {false,true}) {
+        Stage stage;
+        stage.lockSubject(1,0.3);
+        stage.enter(2,0.35);
+        stage.watch(1s,{{1,Stage::Subject},{2,0.26}});
+        const auto subject = stage.person(1);
+        const int revision = stage.framing.memory().revision();
+        stage.leave(1);
+        stage.person(2).doubtful = true;
+        stage.step(5);
+        stage.people.push_back(subject);
+        stage.see(1,match,50);
+        if (rivalVisible) stage.see(2,0.82);
+        stage.step();
+        if (rivalVisible) EXPECT_TRUE(stage.following(2));
+        for (int i=0; !rivalVisible && i<7; ++i) { stage.see(1,match,50); stage.step(4); }
+        EXPECT_NE(stage.framing.attention().subject,1) << match;
+        EXPECT_EQ(stage.framing.memory().revision(),revision) << match;
+    }
+}
+TEST(SubjectFollowing, AsksForLooksAfterReturningFromAMeeting) {
+    Stage stage;
+    stage.lockSubject(1,0.3);
+    const auto subject = stage.person(1);
+    stage.enter(2,0.35).crowded = true;
+    stage.leave(1);
+    stage.step();
+    stage.people.push_back(subject);
+    stage.person(2).crowded = false;
+    stage.step();
+    EXPECT_TRUE(stage.following(1));
+    EXPECT_TRUE(stage.framing.attention().searching);
+    EXPECT_FALSE(stage.framing.remembering());
+    stage.see(1,0.7);
+    stage.step(40);
+    EXPECT_TRUE(stage.following(1));
+    EXPECT_FALSE(stage.framing.attention().searching);
+}
+TEST(SubjectFollowing, AnInconclusiveLookLimitsTheDoubtEvenInACrowd) {
+    for (const double match : {0.44,0.7}) {
+        Stage stage;
+        stage.lockSubject(1,0.3);
+        stage.enter(2,0.35);
+        stage.meet(1,2);
+        stage.step(4);
+        stage.separate(1,2);
+        stage.see(1,match);
+        stage.step();
+        stage.meet(1,2);
+        stage.step(16);
+        EXPECT_TRUE(stage.following(1));
+        stage.step(40);
+        EXPECT_EQ(stage.following(1),match>0.55) << match;
+        EXPECT_EQ(stage.lost(),match<0.55) << match;
+    }
+}
+TEST(SubjectFollowing, WithoutAMemoryTheTrackKeepsAPersonWhoseBoxChanges) {
+    for (const bool manual : {false,true}) {
+        Stage stage;
+        stage.enter(1,0.4).box = QRectF(0.4,0.2,0.12,0.6);
+        if (manual) stage.framing.lock(stage.person(1),stage.now);
+        else stage.step();
+        stage.person(1).box = QRectF(0.45,0.55,0.12,0.22);
+        stage.step(12);
+        EXPECT_TRUE(stage.following(1));
+        stage.see(1,Stage::Subject);
+        stage.step();
+        EXPECT_EQ(stage.framing.memory().views().size(),1u);
+        EXPECT_EQ(stage.framing.manual(),manual);
+    }
+}
+TEST(SubjectFollowing, WithoutAMemoryAnUnclearTrackGetsNoSpecialTreatment) {
+    for (int unclear=0; unclear<3; ++unclear) {
+        Stage stage;
+        stage.enter(1,0.4).box = QRectF(0.4,0.2,0.12,0.6);
+        stage.framing.lock(stage.person(1),stage.now);
+        auto& person = stage.person(1);
+        person.box = QRectF(0.45,0.55,0.12,0.22);
+        if (unclear==0) person.doubtful = true;
+        if (unclear==1) person.crowded = true;
+        if (unclear==2) person.track = -1;
+        stage.step(12);
+        EXPECT_FALSE(stage.framing.hasTarget(stage.now)) << unclear;
+        EXPECT_TRUE(stage.framing.memory().empty());
+    }
 }
 TEST(SubjectFollowing, AWrongRecoveryIsNotMistakenForALightingChange) {
     Stage stage;
@@ -522,7 +755,8 @@ TEST(SubjectFollowing, WithoutLooksTracksDoNotChangeTheExistingBehaviour) {
             if (i<30) stage.enter(1,0.2+i*0.01);
             if (i==30) stage.leave(1);
             if (i==50) stage.enter(2,0.7);
-            if (i==90) stage.enter(3,0.68).doubtful = true;
+            // While ids are doubtful, position and clothing decide as they always did.
+            if (i==90) stage.enter(3,0.68).doubtful = stage.person(2).doubtful = true;
             stage.step();
             auto people = stage.people;
             for (auto& p : people) { p.track = -1; p.doubtful = false; }

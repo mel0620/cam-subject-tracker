@@ -106,8 +106,39 @@ std::optional<Detection> Framing::lockReference() const {
 }
 void Framing::update(const TrackingResult& result) {
     if (!memory_.empty()) { updateRemembered(result); return; }
+    const auto tracked = std::find_if(result.people.begin(),result.people.end(),[this](const auto& person) {
+        return person.track>=0 && person.track==subjectTrack_ && !person.doubtful && !person.crowded;
+    });
+    // Crowd is sure of this person, even when their box or colors changed too much for the rules below.
+    if (tracked!=result.people.end()) { acceptTrack(result,*tracked); return; }
     if (const auto* subject = manual_ ? updateLocked(result) : updateAutomatic(result)) trackSubject(*subject);
     else if (person_.isEmpty()) subjectTrack_ = -1;
+}
+void Framing::acceptTrack(const TrackingResult& result, const Detection& subject) {
+    if (result.time <= lastSeen_) return;
+    const bool found = result.time-lastSeen_ > Hold;
+    if (subject.clothing && subject.confidence >= SelectableConfidence &&
+        std::max(colorMatch(lockedClothing_,subject.clothing),0.92*colorMatch(recentClothing_,subject.clothing)) >= 0.73)
+        learnClothing(*subject.clothing);
+    place(subject.box,result.time,found);
+    trackSubject(subject);
+}
+void Framing::learnClothing(const ClothingColors& clothing) {
+    if (!recentClothing_) return;
+    for (size_t i=0; i<clothing.size(); ++i)
+        (*recentClothing_)[i] = 0.86f*(*recentClothing_)[i] + 0.14f*clothing[i];
+}
+// Moves the subject, keeping their speed for the next prediction unless they were just found again.
+void Framing::place(QRectF box, TrackingClock::time_point time, bool found) {
+    const double elapsed = std::chrono::duration<double>(time-lastSeen_).count();
+    const auto movement = (box.center()-person_.center())/elapsed;
+    velocity_ = found ? QPointF{} : velocity_*0.65 + movement*0.35;
+    velocity_.setX(std::clamp(velocity_.x(),-0.65,0.65));
+    velocity_.setY(std::clamp(velocity_.y(),-0.65,0.65));
+    if (found) goalsSeeded_ = false;
+    person_ = box;
+    lastSeen_ = time;
+    reacquiring_ = {};
 }
 const Detection* Framing::updateAutomatic(const TrackingResult& result) {
     const Detection* best{};
@@ -192,12 +223,7 @@ const Detection* Framing::updateLocked(const TrackingResult& result) {
         const auto confirmation = age > std::chrono::seconds(4) || bestDistance > 0.20
             ? std::chrono::milliseconds(750) : std::chrono::milliseconds(350);
         if (result.time-reacquireSince_ < confirmation) return nullptr;
-        goalsSeeded_ = false;
     }
-    const auto movement = (best->box.center()-person_.center())/elapsed;
-    velocity_ = searching ? QPointF{} : velocity_*0.65 + movement*0.35;
-    velocity_.setX(std::clamp(velocity_.x(),-0.65,0.65));
-    velocity_.setY(std::clamp(velocity_.y(),-0.65,0.65));
     // Adapt only on clear, uncontested frames and retain the original selection
     // as a reference. An occluder or marginal detection cannot retrain the lock.
     if (!searching && recentClothing_ && bestSimilarity >= 0.73 &&
@@ -205,13 +231,8 @@ const Detection* Framing::updateLocked(const TrackingResult& result) {
         best->clothing && overlapRatio(predicted,best->box) >= 0.35 &&
         std::none_of(result.people.begin(),result.people.end(),[best](const auto& other) {
             return &other!=best && other.confidence>=SelectableConfidence && overlapRatio(other.box,best->box)>0.25;
-        })) {
-        for (size_t i=0; i<recentClothing_->size(); ++i)
-            (*recentClothing_)[i] = 0.86f*(*recentClothing_)[i] + 0.14f*(*best->clothing)[i];
-    }
-    person_=best->box;
-    lastSeen_=result.time;
-    reacquiring_={};
+        })) learnClothing(*best->clothing);
+    place(best->box,result.time,searching);
     return best;
 }
 QRectF Framing::crop(QSize source, double zoom, bool enabled, TrackingClock::time_point now,

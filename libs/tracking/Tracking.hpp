@@ -61,7 +61,8 @@ public:
     bool manual() const { return manual_; }
     std::optional<Detection> lockReference() const;
     // Whom the detector should describe next.
-    Attention attention() const { return {subjectTrack_, searching_}; }
+    // A subject who stopped matching may be among the others, so they are all described too.
+    Attention attention() const { return {subjectTrack_, searching_ || asking_}; }
     const SubjectMemory& memory() const { return memory_; }
     // The remembered subject is out of sight and will be recognised when they return.
     bool remembering() const { return searching_ && !memory_.empty(); }
@@ -72,26 +73,36 @@ private:
     const Detection* updateLocked(const TrackingResult& result);
     // With a memory the subject is followed by track and recognised by look. See Following.cpp.
     struct Person {
-        TrackingClock::time_point seen{}, firstLook{}, lastLook{};
-        std::vector<double> matches; // Recent looks since the last doubt, newest last.
+        TrackingClock::time_point seen{}, firstLook{}, lastLook{}, lastDoubt{};
+        std::vector<double> matches; // Recent looks of what seems to be one person, newest last.
         int lookCount{};
         bool newLook{};
+        bool unsettled{}; // In doubt since the last look.
         bool stranger{};  // Was seen beside the verified subject, so is someone else.
+        double beside = -1; // How well they matched then, or -1 if unknown.
         bool contender{}; // Met the subject and may have switched ids with them.
         double match() const;
+        bool ruledOut() const;
     };
     struct Since { int track = -1; TrackingClock::time_point time{}; };
     void trackSubject(const Detection& subject);
     void forgetPeople();
+    void acceptTrack(const TrackingResult& result, const Detection& subject);
+    void place(QRectF box, TrackingClock::time_point time, bool found);
+    void learnClothing(const ClothingColors& clothing);
     void updateRemembered(const TrackingResult& result);
     void observe(const TrackingResult& result);
     void follow(const TrackingResult& result);
+    void suspect(TrackingClock::time_point time);
     void verify(const TrackingResult& result, const Detection& subject);
+    void question(const TrackingResult& result, const Detection& subject);
+    const Detection* switched(const TrackingResult& result, double ownMatch) const;
     void learn(const Detection& subject);
     void search(const TrackingResult& result);
     void adoptLoneSpeaker(const TrackingResult& result);
     void take(const Detection& person, TrackingClock::time_point time);
     void lose();
+    void settle();
     struct Goal {
         double value{};
         int direction{};
@@ -104,9 +115,14 @@ private:
     int subjectTrack_ = -1;
     bool searching_{};
     bool unverified_{};                     // The subject's id may have switched. A new look must confirm it.
-    TrackingClock::time_point separated_{}; // When an unverified subject could first be described.
+    bool inconclusive_{};                   // A look since then left it open.
+    TrackingClock::time_point separated_{}; // When the time to confirm an unverified subject began.
+    TrackingClock::time_point met_{};       // Last contact between the subject and someone else.
+    bool absent_{};                         // The subject was missing from the last update.
+    bool asking_{};                         // The subject is in question, though Crowd has no doubt.
     int trust_{};                           // Good looks since the subject was last in question.
-    std::vector<LookPtr> unfamiliar_;       // Consecutive poor matches on a trusted track.
+    std::vector<LookPtr> unfamiliar_;       // Latest poor matches in a row that resemble each other.
+    int unlike_{};                          // Looks in that row that resemble a stranger.
     std::unordered_map<int,Person> people_;
     Since waiting_, alone_;
     QRectF person_;
