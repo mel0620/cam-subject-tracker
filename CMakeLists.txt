@@ -75,7 +75,7 @@ if(BUILD_TESTING)
   set_target_properties(subject_box_test PROPERTIES AUTOMOC ON)
   target_link_libraries(subject_box_test PRIVATE Qt6::Quick Qt6::Test)
   qt_add_resources(subject_box_test "subject_box" PREFIX "/" BASE apps/desktop FILES apps/desktop/SubjectBox.qml apps/desktop/StageZoneEditor.qml
-    apps/desktop/AppButton.qml apps/desktop/SegmentedControl.qml apps/desktop/Palettes.js)
+    apps/desktop/AppButton.qml apps/desktop/SegmentedControl.qml apps/desktop/ShotBar.qml apps/desktop/Palettes.js)
   add_test(NAME desktop_subject_click COMMAND subject_box_test)
   set_tests_properties(desktop_subject_click PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 15)
   add_executable(frame_tests tests/frame_tests.cpp)

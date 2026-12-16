@@ -120,6 +120,85 @@ private slots:
         QCOMPARE(activated.size(), 3);
     }
 
+    void shotBarShowsTheShotOnOutput_data() {
+        QTest::addColumn<bool>("ready");
+        QTest::addColumn<QString>("mode");
+        QTest::addColumn<int>("activeShot");
+        QTest::addColumn<bool>("tracking");
+        QTest::addColumn<int>("segment");
+        QTest::addColumn<QString>("status");
+        QTest::addColumn<QString>("holdText");
+        QTest::newRow("automatic") << true << "" << -1 << true << 0 << "Automatic" << "Hold shot";
+        QTest::newRow("tracking off") << true << "" << -1 << false << 0
+            << "Auto track is off. Showing the full wide shot." << "Hold shot";
+        QTest::newRow("first preset") << true << "preset" << 0 << true << 1 << "Preset active" << "Hold shot";
+        QTest::newRow("last preset") << true << "preset" << 2 << true << 3 << "Preset active" << "Hold shot";
+        QTest::newRow("held") << true << "hold" << -1 << true << -1 << "Shot held" << "Resume tracking";
+        QTest::newRow("not live") << false << "preset" << 1 << true << -1
+            << "Start the camera and wait for live video." << "Hold shot";
+    }
+
+    void shotBarShowsTheShotOnOutput() {
+        QFETCH(bool, ready);
+        QFETCH(QString, mode);
+        QFETCH(int, activeShot);
+        QFETCH(bool, tracking);
+        QFETCH(int, segment);
+        QFETCH(QString, status);
+        QFETCH(QString, holdText);
+        QQmlEngine engine;
+        auto object = create(engine, R"(
+            ShotBar {
+                colors: Palettes.get("slate")
+                fontName: "Segoe UI"
+                shotNames: ["Wide Stage", "Pulpit", "Center Stage"]
+                width: 800
+            }
+        )");
+        auto* bar = qobject_cast<QQuickItem*>(object.get());
+        QVERIFY(bar);
+        bar->setProperty("ready", ready);
+        bar->setProperty("shotMode", mode);
+        bar->setProperty("activeShot", activeShot);
+        bar->setProperty("tracking", tracking);
+        QCOMPARE(findItem(bar,"shotSegments")->property("currentIndex").toInt(), segment);
+        QCOMPARE(findItem(bar,"shotSegments")->property("available").toBool(), ready);
+        QCOMPARE(findItem(bar,"shotStatus")->property("text").toString(), status);
+        QCOMPARE(findItem(bar,"holdButton")->property("text").toString(), holdText);
+        QCOMPARE(findItem(bar,"holdButton")->property("available").toBool(), ready);
+        QCOMPARE(findItem(bar,"savePresetButton")->property("available").toBool(), ready);
+    }
+
+    void shotBarReportsRequests() {
+        QQmlEngine engine;
+        auto object = create(engine, R"(
+            ShotBar {
+                colors: Palettes.get("slate")
+                fontName: "Segoe UI"
+                shotNames: ["Wide Stage", "Pulpit", "Center Stage"]
+                width: 800
+                ready: true
+            }
+        )");
+        auto* bar = qobject_cast<QQuickItem*>(object.get());
+        QVERIFY(bar);
+        QSignalSpy recall(bar, SIGNAL(recallRequested(int)));
+        QSignalSpy resume(bar, SIGNAL(resumeRequested()));
+        QSignalSpy hold(bar, SIGNAL(holdRequested()));
+        auto* segments = findItem(bar,"shotSegments");
+        QMetaObject::invokeMethod(segments, "activated", Q_ARG(int, 2));
+        QCOMPARE(recall.size(), 1);
+        QCOMPARE(recall.front().front().toInt(), 1);
+        QMetaObject::invokeMethod(segments, "activated", Q_ARG(int, 0));
+        QCOMPARE(resume.size(), 1);
+        QMetaObject::invokeMethod(findItem(bar,"holdButton"), "clicked");
+        QCOMPARE(hold.size(), 1);
+        bar->setProperty("shotMode", "hold");
+        QMetaObject::invokeMethod(findItem(bar,"holdButton"), "clicked");
+        QCOMPARE(resume.size(), 2);
+        QCOMPARE(hold.size(), 1);
+    }
+
     void refreshBetweenPressAndReleaseKeepsTheSelectedPerson() {
         QQuickWindow window;
         window.resize(320,240);
