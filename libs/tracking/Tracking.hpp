@@ -33,13 +33,27 @@ struct TrackingResult {
     TrackingClock::time_point time{};
     std::vector<Detection> people;
     QString error;
+    bool recognizing = false; // The recognition model is loaded.
 };
 
+// Finds and identifies the people in one frame. Frames must arrive in time order.
+class PeopleFinder {
+public:
+    // The folder holds person.onnx and subject.onnx. Works without the second, using clothing colors only.
+    explicit PeopleFinder(const QString& modelFolder);
+    ~PeopleFinder();
+    TrackingResult find(const QImage& source, const Attention& attention, TrackingClock::time_point time);
+private:
+    struct Models;
+    std::unique_ptr<Models> models_;
+};
+
+// Runs PeopleFinder on its own thread and keeps only the newest frame waiting.
 class PersonDetector {
 public:
-    explicit PersonDetector(const QString& modelPath);
+    explicit PersonDetector(const QString& modelFolder);
     ~PersonDetector();
-    void submit(const QImage& source);
+    void submit(const QImage& source, const Attention& attention = {});
     std::optional<TrackingResult> take();
 private:
     struct Worker;

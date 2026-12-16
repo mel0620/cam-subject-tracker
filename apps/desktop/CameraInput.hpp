@@ -6,6 +6,7 @@
 #include <QElapsedTimer>
 #include <QProcess>
 #include <QTemporaryDir>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QRectF>
 #include <QUrl>
@@ -152,6 +153,7 @@ private:
     QRectF stageZone_{0,0,1,1}, previewViewport_{0,0,1,1}, programCrop_{0,0,1,1}, shotCrop_{0,0,1,1};
     std::array<QRectF,3> shotPresets_;
     QJsonObject profiles_, recoveryLock_;
+    QJsonArray recoveryViews_; // Kept in memory only. Profiles and settings never include it.
     QString profileName_, directorMessage_, shotMode_;
     int shotSlot_{-1};
     bool editingZone_{};

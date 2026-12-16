@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace cst {
 inline const QRectF WideShot(0,0,1,1);
@@ -47,6 +48,27 @@ inline QJsonObject encodeLock(const Detection& target) {
     QJsonArray colors;
     for (const float bin : *target.clothing) colors.append(bin);
     return {{"box",encodeRect(target.box)},{"colors",colors}};
+}
+
+// Looks travel between processes through pipes only, so they never reach the disk.
+inline QJsonArray encodeViews(const std::vector<LookPtr>& views) {
+    QJsonArray encoded;
+    for (const auto& view : views)
+        encoded.append(QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(view->data()),sizeof(Look)).toBase64()));
+    return encoded;
+}
+inline std::vector<LookPtr> decodeViews(const QJsonArray& encoded) {
+    std::vector<LookPtr> views;
+    for (const auto& item : encoded) {
+        const auto bytes = QByteArray::fromBase64(item.toString().toLatin1());
+        if (bytes.size()!=sizeof(Look)) return {};
+        auto look = std::make_shared<Look>();
+        std::memcpy(look->data(),bytes.constData(),sizeof(Look));
+        const double length = similarity(*look,*look);
+        if (!std::isfinite(length) || std::abs(length-1)>0.01) return {};
+        views.push_back(std::move(look));
+    }
+    return views;
 }
 
 inline std::optional<int> clapOffset(double visibleMs, double audibleMs) {

@@ -10,6 +10,9 @@ public:
     explicit CameraTracking(QString controls);
     QRectF process(const QImage& source);
     QJsonObject report(const QRectF& crop, QSize source, QSize output) const;
+    // Views of a manually locked subject to hand to a replacement worker. Empty until they change.
+    std::optional<QJsonArray> takeViews();
+    void restoreViews(std::vector<LookPtr> views) { restoredViews_=std::move(views); }
     bool picking() const { return picking_; }
     const VideoQuality& quality() const { return quality_; }
 private:
@@ -24,6 +27,8 @@ private:
         std::vector<Detection> people;
     };
     std::deque<SelectionSnapshot> snapshots_;
+    std::vector<LookPtr> restoredViews_;
+    int sentViews_=-1;
     QRectF zone_{0,0,1,1};
     std::optional<QRectF> fixedShot_, lastCrop_;
     QString shotMode_;

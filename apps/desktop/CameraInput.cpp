@@ -268,7 +268,10 @@ void CameraInput::start() {
                 programCrop_=cst::decodeShot(o["programCrop"]);
                 previewViewport_=cst::decodeRect(o["sourceViewport"]);
                 const auto lock=o["lockReference"].toObject();
-                if (o["selection"].toInt(-1)==selection_ && cst::decodeLock(lock)) recoveryLock_=lock;
+                if (o["selection"].toInt(-1)==selection_ && cst::decodeLock(lock)) {
+                    recoveryLock_=lock;
+                    if (o.contains("lockViews")) recoveryViews_=o["lockViews"].toArray();
+                }
                 if (selectionPending_ && o["selection"].toInt(-1)==selection_) {
                     selectionPending_=false;
                     if (o["selectionAccepted"].toBool()) {
@@ -292,6 +295,8 @@ void CameraInput::start() {
     });
     p->start(exe_,{"--capture",link_,qEnvironmentVariable("CST_PROBE_CHANNEL","Program"),mode_,
                    QString::number(QCoreApplication::applicationPid()),"0",
-                   controls_.isValid()?controls_.filePath("tracking.json"):QString{}});
+                   controls_.isValid()?controls_.filePath("tracking.json"):QString{},"--views"});
+    p->write(QJsonDocument(recoveryLock_.isEmpty() ? QJsonArray{} : recoveryViews_).toJson(QJsonDocument::Compact)+'\n');
+    p->closeWriteChannel();
     emit changed();
 }

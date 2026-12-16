@@ -1,4 +1,5 @@
-#include "Tracking.hpp"
+#include "Crowd.hpp"
+#include "Recognizer.hpp"
 #include <onnxruntime_cxx_api.h>
 #include <algorithm>
 #include <array>
@@ -150,27 +151,53 @@ private:
 };
 }
 
+struct PeopleFinder::Models {
+    NanoDet detector;
+    Crowd crowd;
+    std::unique_ptr<Recognizer> recognizer;
+    explicit Models(const QString& folder) : detector(folder+"/person.onnx") {
+        try { recognizer = std::make_unique<Recognizer>(folder+"/subject.onnx"); }
+        catch (const std::exception& e) { qWarning("Recognition unavailable: %s", e.what()); }
+    }
+};
+PeopleFinder::PeopleFinder(const QString& modelFolder) : models_(std::make_unique<Models>(modelFolder)) {}
+PeopleFinder::~PeopleFinder() = default;
+TrackingResult PeopleFinder::find(const QImage& source, const Attention& attention, TrackingClock::time_point time) {
+    // Two looks and one detection fit inside the 125 ms between samples.
+    constexpr int LooksPerFrame = 2;
+    const auto small = source.scaled(Side,Side,Qt::KeepAspectRatio,Qt::FastTransformation).convertToFormat(QImage::Format_RGB32);
+    TrackingResult result{time,models_->detector.detect(small),{},models_->recognizer!=nullptr};
+    models_->crowd.update(result.people,time);
+    if (models_->recognizer) {
+        for (const int i : models_->crowd.wanted(result.people,attention,time,LooksPerFrame))
+            models_->crowd.learn(result.people[i],models_->recognizer->describe(source,result.people[i].box),time);
+    }
+    return result;
+}
+
 struct PersonDetector::Worker {
     std::mutex mutex;
     std::condition_variable_any ready;
     QImage next;
+    Attention attention;
     std::optional<TrackingResult> result;
     std::jthread thread;
 
-    explicit Worker(const QString& modelPath) : thread([this,modelPath](std::stop_token stop) {
+    explicit Worker(const QString& modelFolder) : thread([this,modelFolder](std::stop_token stop) {
         try {
-            NanoDet model(modelPath);
+            PeopleFinder finder(modelFolder);
             while (!stop.stop_requested()) {
                 QImage image;
+                Attention wanted;
                 {
                     std::unique_lock lock(mutex);
                     if (!ready.wait(lock,stop,[this] { return !next.isNull(); })) break;
                     image = std::exchange(next,QImage{});
+                    wanted = attention;
                 }
-                auto time = TrackingClock::now();
-                auto people = model.detect(image);
+                auto found = finder.find(image,wanted,TrackingClock::now());
                 std::lock_guard lock(mutex);
-                result = TrackingResult{time,std::move(people),{}};
+                result = std::move(found);
             }
         } catch (const std::exception& e) {
             std::lock_guard lock(mutex);
@@ -178,13 +205,15 @@ struct PersonDetector::Worker {
         }
     }) {}
 };
-PersonDetector::PersonDetector(const QString& modelPath) : worker(std::make_unique<Worker>(modelPath)) {}
+PersonDetector::PersonDetector(const QString& modelFolder) : worker(std::make_unique<Worker>(modelFolder)) {}
 PersonDetector::~PersonDetector() = default;
-void PersonDetector::submit(const QImage& source) {
-    auto image = source.scaled(Side,Side,Qt::KeepAspectRatio,Qt::FastTransformation).convertToFormat(QImage::Format_RGB32);
+void PersonDetector::submit(const QImage& source, const Attention& attention) {
+    // The capture loop reuses its buffer, and looks need the full resolution.
+    auto image = source.copy();
     {
         std::lock_guard lock(worker->mutex);
         worker->next = std::move(image);
+        worker->attention = attention;
     }
     worker->ready.notify_one();
 }

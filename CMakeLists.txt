@@ -36,6 +36,9 @@ foreach(payload "${model}" "${ort_native}/onnxruntime.dll" "${ort_native}/onnxru
   install(FILES "${payload}" DESTINATION .)
 endforeach()
 install(TARGETS camera_input RUNTIME DESTINATION .)
+# Replays recorded frames through the tracker. Development only.
+add_executable(track_replay tools/track_replay.cpp)
+target_link_libraries(track_replay PRIVATE person_tracking)
 add_library(test_pattern STATIC libs/ipc/test_pattern.cpp)
 target_link_libraries(test_pattern PUBLIC frame_ipc)
 add_executable(virtual_cam_probe tools/virtual_cam_probe.cpp)
@@ -87,7 +90,7 @@ if(BUILD_TESTING)
   target_include_directories(appearance_tests PRIVATE apps/desktop)
   target_link_libraries(appearance_tests PRIVATE Qt6::Core GTest::gtest_main)
   add_executable(framing_tests tests/framing_tests.cpp tests/video_quality_tests.cpp
-    tests/crowd_tests.cpp tests/recognizer_tests.cpp tests/subject_memory_tests.cpp)
+    tests/director_tests.cpp tests/crowd_tests.cpp tests/recognizer_tests.cpp tests/subject_memory_tests.cpp)
   target_link_libraries(framing_tests PRIVATE person_tracking GTest::gtest_main)
   add_executable(camera_recovery_probe tests/camera_recovery.cpp apps/desktop/CameraInput.cpp apps/desktop/CameraInputDirector.cpp apps/desktop/CameraInput.hpp)
   set_target_properties(camera_recovery_probe PROPERTIES AUTOMOC ON)
