@@ -23,6 +23,7 @@ Copy-Item docs/obs-validation.md,docs/virtual-camera.md,docs/validation-status.m
 New-Item "$stage/licenses" -ItemType Directory -Force | Out-Null
 Copy-Item .build-tools/classic/LICENSE "$stage/licenses/Microsoft-DirectShow.txt"
 Copy-Item .build-tools/tracking/LICENSE "$stage/licenses/NanoDet-Apache-2.0.txt"
+Copy-Item .build-tools/tracking/YoutuReID-LICENSE "$stage/licenses/Youtu-ReID-Apache-2.0.txt"
 Copy-Item .build-tools/ort/LICENSE "$stage/licenses/ONNX-Runtime-MIT.txt"
 Copy-Item .build-tools/ort/ThirdPartyNotices.txt "$stage/licenses/ONNX-Runtime-ThirdPartyNotices.txt"
 python scripts/qt_notices.py "$stage/licenses"
