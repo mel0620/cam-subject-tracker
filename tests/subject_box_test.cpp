@@ -10,6 +10,23 @@
 
 class SubjectBoxTest : public QObject {
     Q_OBJECT
+    static QQuickItem* findItem(QQuickItem* root, const QString& name) {
+        if (!root || root->objectName() == name) return root;
+        for (auto* child : root->childItems())
+            if (auto* match = findItem(child, name)) return match;
+        return nullptr;
+    }
+    static std::unique_ptr<QObject> create(QQmlEngine& engine, const QByteArray& body) {
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls.Basic\nimport \"Palettes.js\" as Palettes\n" + body,
+                          QUrl("qrc:/TestComponent.qml"));
+        std::unique_ptr<QObject> object(component.create());
+        if (!object) qWarning() << component.errorString();
+        return object;
+    }
+    static QPoint centerOf(QQuickItem* item) {
+        return item->mapToScene({item->width()/2, item->height()/2}).toPoint();
+    }
 private slots:
     void unavailableActionKeepsItsHintAndRejectsClicks() {
         QQuickWindow window;
@@ -54,6 +71,53 @@ private slots:
         QTRY_COMPARE(window.cursor().shape(), Qt::PointingHandCursor);
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, QPoint(101,78));
         QCOMPARE(clicks.size(), 1);
+    }
+
+    void segmentsSelectByMouseAndKeyboard() {
+        QQuickWindow window;
+        window.resize(400,120);
+        QQmlEngine engine;
+        auto object = create(engine, R"(
+            SegmentedControl {
+                id: control
+                colors: Palettes.get("slate")
+                fontName: "Segoe UI"
+                segments: ["Wide", "Medium", "Close"]
+                currentIndex: 1
+                width: 300
+                disabledReason: "Turn on Auto track first."
+                readonly property bool hintVisible: ToolTip.visible
+                onActivated: index => control.currentIndex = index
+            }
+        )");
+        auto* item = qobject_cast<QQuickItem*>(object.get());
+        QVERIFY(item);
+        item->setParentItem(window.contentItem());
+        QSignalSpy activated(item, SIGNAL(activated(int)));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.requestActivate();
+        QTRY_VERIFY(window.isActive());
+
+        QTest::mouseClick(&window, Qt::LeftButton, {}, centerOf(findItem(item,"segment2")));
+        QCOMPARE(item->property("currentIndex").toInt(), 2);
+        // Arrow keys move focus only. A live shot changes on Space or Enter.
+        QTest::keyClick(&window, Qt::Key_Left);
+        QCOMPARE(activated.size(), 1);
+        QTest::keyClick(&window, Qt::Key_Space);
+        QCOMPARE(item->property("currentIndex").toInt(), 1);
+        QTest::keyClick(&window, Qt::Key_Left);
+        QTest::keyClick(&window, Qt::Key_Return);
+        QCOMPARE(item->property("currentIndex").toInt(), 0);
+        QCOMPARE(activated.size(), 3);
+
+        item->setProperty("available", false);
+        const auto middle = centerOf(findItem(item,"segment1"));
+        QTest::mouseMove(&window, middle);
+        QTRY_COMPARE(window.cursor().shape(), Qt::ForbiddenCursor);
+        QTRY_VERIFY(item->property("hintVisible").toBool());
+        QTest::mouseClick(&window, Qt::LeftButton, {}, middle);
+        QCOMPARE(activated.size(), 3);
     }
 
     void refreshBetweenPressAndReleaseKeepsTheSelectedPerson() {
