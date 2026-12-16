@@ -1,4 +1,5 @@
 #pragma once
+#include "SubjectMemory.hpp"
 #include <QImage>
 #include <QPointF>
 #include <QRectF>
@@ -13,7 +14,21 @@ using TrackingClock = std::chrono::steady_clock;
 using ClothingColors = std::array<float,64>;
 inline constexpr float SelectableConfidence = 0.44f;
 inline constexpr int MaxPeople = 24;
-struct Detection { QRectF box; float confidence; std::optional<ClothingColors> clothing; };
+struct Detection {
+    QRectF box;
+    float confidence;
+    std::optional<ClothingColors> clothing;
+    int track = -1;        // Crowd's id for this person, or -1 before assignment.
+    LookPtr look;          // The track's latest clean look, or null.
+    int lookCount = 0;     // Rises each time the track gets a new look.
+    bool doubtful = false; // Met another person since the last look, so the id may have switched.
+    bool crowded = false;  // Overlaps another person now. A look taken here would mix both.
+};
+// Who the framing needs looks of. The detector uses it to choose whom to describe first.
+struct Attention {
+    int subject = -1;       // Track being followed, or -1.
+    bool searching = false; // The subject is lost and every visible person is a candidate.
+};
 struct TrackingResult {
     TrackingClock::time_point time{};
     std::vector<Detection> people;
@@ -35,7 +50,7 @@ class Framing {
 public:
     void update(const TrackingResult& result);
     void lock(const Detection& detection, TrackingClock::time_point time);
-    void restoreLock(const Detection& detection, TrackingClock::time_point now);
+    void restoreLock(const Detection& detection, TrackingClock::time_point now, std::vector<LookPtr> views = {});
     void reset();
     QRectF crop(QSize source, double zoom, bool enabled, TrackingClock::time_point now,
                 double movementThreshold = 1.0, bool centerSubject = false,
@@ -44,6 +59,9 @@ public:
     bool hasTarget(TrackingClock::time_point now) const;
     bool manual() const { return manual_; }
     std::optional<Detection> lockReference() const;
+    // Whom the detector should describe next.
+    Attention attention() const { return {subjectTrack_, searching_}; }
+    const SubjectMemory& memory() const { return memory_; }
 private:
     void updateLocked(const TrackingResult& result);
     struct Goal {
@@ -54,6 +72,9 @@ private:
         bool update(double next, double deadZone, TrackingClock::time_point now,
                     std::chrono::milliseconds hold);
     };
+    SubjectMemory memory_;
+    int subjectTrack_ = -1;
+    bool searching_{};
     QRectF person_;
     QRectF reacquiring_;
     TrackingClock::time_point reacquireSince_{}, lastReacquireSeen_{};

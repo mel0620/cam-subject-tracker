@@ -86,9 +86,10 @@ void Framing::lock(const Detection& detection, TrackingClock::time_point time) {
     manual_ = true;
     goalsSeeded_ = false;
 }
-void Framing::restoreLock(const Detection& detection, TrackingClock::time_point now) {
+void Framing::restoreLock(const Detection& detection, TrackingClock::time_point now, std::vector<LookPtr> views) {
     // A new capture session must confirm the subject from fresh frames.
     lock(detection,now-std::chrono::seconds(5));
+    memory_.restore(std::move(views));
 }
 std::optional<Detection> Framing::lockReference() const {
     if (!manual_ || !lockedClothing_) return std::nullopt;
