@@ -24,10 +24,14 @@ ColumnLayout {
         objectName: "sectionHeader"
         Layout.fillWidth: true
         implicitHeight: 44
-        // The highlight reaches past the text, which lines up with the rest of the panel.
+        // The focus ring reaches past the text and stays clear of the dividers.
         leftInset: -8
         rightInset: -8
+        topInset: 5
+        bottomInset: 5
         padding: 0
+        // Hover brightens the details. A filled row would collide with the dividers.
+        readonly property color detailColor: hovered || down ? section.colors.ink : section.colors.muted
         text: section.title
         hoverEnabled: true
         Accessible.role: Accessible.Button
@@ -39,7 +43,7 @@ ColumnLayout {
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         background: Rectangle {
             radius: 6
-            color: header.down ? section.colors.pressed : header.hovered ? section.colors.hover : "transparent"
+            color: "transparent"
             border.width: header.visualFocus ? 2 : 0
             border.color: section.colors.accent
         }
@@ -57,7 +61,8 @@ ColumnLayout {
                 Layout.fillWidth: true
                 visible: !section.expanded
                 text: section.summary
-                color: section.colors.muted
+                color: header.detailColor
+                Behavior on color { ColorAnimation { duration: 100 } }
                 font.family: section.fontName
                 font.pixelSize: 13
                 horizontalAlignment: Text.AlignRight
@@ -72,7 +77,7 @@ ColumnLayout {
                 Canvas {
                     id: chevron
                     anchors.fill: parent
-                    readonly property color stroke: section.colors.muted
+                    readonly property color stroke: header.detailColor
                     onStrokeChanged: requestPaint()
                     onPaint: {
                         const ctx = getContext("2d")
