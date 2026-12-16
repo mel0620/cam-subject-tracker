@@ -199,6 +199,93 @@ private slots:
         QCOMPARE(hold.size(), 1);
     }
 
+    void panelSectionOpensFromTheKeyboard() {
+        QQuickWindow window;
+        window.resize(320,240);
+        QQmlEngine engine;
+        auto object = create(engine, R"(
+            PanelSection {
+                colors: Palettes.get("slate")
+                fontName: "Segoe UI"
+                title: "Input"
+                summary: "Test camera"
+                width: 300
+                Text { text: "Content" }
+            }
+        )");
+        auto* section = qobject_cast<QQuickItem*>(object.get());
+        QVERIFY(section);
+        section->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.requestActivate();
+        QTRY_VERIFY(window.isActive());
+        auto* body = findItem(section,"sectionBody");
+        auto* summary = findItem(section,"sectionSummary");
+        QVERIFY(!body->isVisible());
+        QVERIFY(summary->isVisible());
+        QTest::keyClick(&window, Qt::Key_Tab);
+        QTest::keyClick(&window, Qt::Key_Space);
+        QVERIFY(body->isVisible());
+        QVERIFY(!summary->isVisible());
+        QTest::keyClick(&window, Qt::Key_Return);
+        QVERIFY(!body->isVisible());
+    }
+
+    void moreMenuWorksFromTheKeyboard() {
+        QQuickWindow window;
+        window.resize(600,400);
+        QQmlEngine engine;
+        auto object = create(engine, R"(
+            Item {
+                id: host
+                width: 600
+                height: 400
+                property string theme: "slate"
+                property int patterns: 0
+                readonly property bool open: menu.visible
+                function show() { menu.popup(host, 300, 10) }
+                MoreMenu {
+                    id: menu
+                    colors: Palettes.get("slate")
+                    fontName: "Segoe UI"
+                    theme: host.theme
+                    onPatternToggled: host.patterns++
+                    onThemeSelected: theme => host.theme = theme
+                }
+            }
+        )");
+        auto* host = qobject_cast<QQuickItem*>(object.get());
+        QVERIFY(host);
+        host->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.requestActivate();
+        QTRY_VERIFY(window.isActive());
+
+        QMetaObject::invokeMethod(host, "show");
+        QTRY_VERIFY(host->property("open").toBool());
+        QTest::keyClick(&window, Qt::Key_Down);
+        QTest::keyClick(&window, Qt::Key_Return);
+        QCOMPARE(host->property("patterns").toInt(), 1);
+        QTRY_VERIFY(!host->property("open").toBool());
+
+        QMetaObject::invokeMethod(host, "show");
+        QTRY_VERIFY(host->property("open").toBool());
+        QTest::keyClick(&window, Qt::Key_Down);
+        QTest::keyClick(&window, Qt::Key_Down);
+        QTest::keyClick(&window, Qt::Key_Right);
+        QTest::qWait(100);
+        QTest::keyClick(&window, Qt::Key_Down);
+        QTest::keyClick(&window, Qt::Key_Return);
+        QCOMPARE(host->property("theme").toString(), "midnight");
+
+        QMetaObject::invokeMethod(host, "show");
+        QTRY_VERIFY(host->property("open").toBool());
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QTRY_VERIFY(!host->property("open").toBool());
+    }
+
     void refreshBetweenPressAndReleaseKeepsTheSelectedPerson() {
         QQuickWindow window;
         window.resize(320,240);
