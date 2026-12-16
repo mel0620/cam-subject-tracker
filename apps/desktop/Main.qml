@@ -24,6 +24,7 @@ Window {
                                             || updates.state === UpdateState.Downloading
                                             || updates.state === UpdateState.Ready
     readonly property var shotNames: ["Wide Stage", "Pulpit", "Center Stage"]
+    readonly property bool zoneSet: cameraInput.stageZone.width < .999 || cameraInput.stageZone.height < .999
     readonly property url appIcon: "qrc:/assets/app-icon.png"
 
     component Copy: Text {
@@ -218,6 +219,7 @@ Window {
         anchors.centerIn: Overlay.overlay
         width: Math.min(440, studio.width-32)
         background: Panel {}
+        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 120 } }
     }
 
     component FormField: TextField {
@@ -295,6 +297,7 @@ Window {
         padding: 16
         focus: true
         background: Panel {}
+        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 120 } }
         contentItem: ColumnLayout {
             spacing: 7
             Heading { text: "Video quality" }
@@ -328,6 +331,13 @@ Window {
     Shortcut { sequence: "Ctrl+3"; enabled: studio.directorReady && !profilePopup.visible && !presetPopup.visible && !syncPopup.visible; onActivated: cameraInput.recallShot(2) }
     Shortcut { sequence: "Ctrl+H"; enabled: studio.directorReady && !profilePopup.visible && !presetPopup.visible && !syncPopup.visible; onActivated: cameraInput.holdShot() }
     Shortcut { sequence: "Ctrl+R"; enabled: studio.directorReady && !profilePopup.visible && !presetPopup.visible && !syncPopup.visible; onActivated: cameraInput.resumeTracking() }
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: studio.fullPreview && !cameraInput.selectionPending && !profilePopup.visible && !syncPopup.visible
+                 && !qualityPopup.visible && !updatePopup.visible && !donatePopup.visible && !moreMenu.visible
+        onActivated: studio.closeFullPreview()
+    }
 
     FormPopup {
         id: profilePopup
@@ -558,6 +568,11 @@ Window {
     onCameraActiveChanged: if (!cameraActive) inputSection.expanded = true
     onFullPreviewChanged: if (fullPreview) page.contentItem.contentY = 0
 
+    function closeFullPreview() {
+        cameraInput.picking = false
+        cameraInput.editingZone = false
+    }
+
     function chooseCamera() {
         inputSection.expanded = true
         // The section needs one layout pass before its position is known.
@@ -600,8 +615,8 @@ Window {
 
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: 56
-            color: studio.colors.header
+            implicitHeight: 52
+            color: studio.colors.canvas
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 20
@@ -632,6 +647,7 @@ Window {
                 Action {
                     id: moreButton
                     objectName: "moreButton"
+                    tone: "plain"
                     Layout.preferredWidth: 36
                     accessibleName: "More options"
                     hoverHint: moreMenu.visible ? "" : "More options"
@@ -647,7 +663,8 @@ Window {
                 }
             }
         }
-        Separator {}
+        // The header needs an edge only when content scrolls under it.
+        Separator { opacity: page.contentItem.contentY > 0 ? 1 : 0 }
 
         Rectangle {
             Layout.fillWidth: true
@@ -672,7 +689,21 @@ Window {
         ScrollView {
             id: page
             readonly property bool wide: availableWidth - 40 >= 850
-            readonly property real columnHeight: height - 40
+            // With enough width, the shot controls fit on one row and leave more height for the preview.
+            readonly property bool roomy: availableWidth >= 1180
+            readonly property real topGap: studio.updateAvailable ? 16 : 8
+            readonly property real columnHeight: height - topGap - 20
+            readonly property real maxConsoleWidth: availableWidth - 40 - (wide ? 340 : 0)
+            readonly property real controlsHeight: stageStatus.Layout.preferredHeight + shotBar.rowsHeight + 24
+                                                   + (outputMessage.visible ? outputMessage.implicitHeight + 12 : 0)
+            // Stacked windows leave 44 px so the next panel shows below the console.
+            readonly property real spareHeight: columnHeight - controlsHeight - (wide ? 0 : 44)
+            // The 2 px border sits outside the 16:9 picture.
+            readonly property real stageWidth: Math.min(maxConsoleWidth, Math.max(90, spareHeight - 4) * 16 / 9 + 4)
+            // Side by side, the console is as wide as the preview and the panel takes the rest.
+            readonly property real consoleWidth: wide ? Math.max(stageWidth, Math.min(480, maxConsoleWidth)) : maxConsoleWidth
+            readonly property real panelWidth: wide ? Math.min(480, availableWidth - 60 - consoleWidth) : availableWidth - 40
+            readonly property real leftEdge: wide ? (availableWidth - consoleWidth - panelWidth - 20) / 2 : 20
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -686,30 +717,23 @@ Window {
 
                 ColumnLayout {
                     id: consoleColumn
-                    x: 20
-                    y: 20
-                    width: page.availableWidth - 40 - (page.wide ? sidePanel.width + 20 : 0)
+                    x: page.leftEdge
+                    y: page.topGap
+                    width: page.consoleWidth
                     spacing: 12
 
                     Item {
-                        id: stageFrame
-                        readonly property real controlsHeight: stageStatus.implicitHeight + shotBar.implicitHeight + 24
-                                                               + (outputMessage.visible ? outputMessage.implicitHeight + 12 : 0)
-                        // Stacked windows leave 44 px so the next panel shows below the console.
-                        readonly property real spareHeight: page.columnHeight - controlsHeight - (page.wide ? 0 : 44)
-                        // The border and its 4 px inset sit outside the 16:9 picture.
-                        readonly property real stageWidth: Math.min(width, Math.max(90, spareHeight - 8) * 16 / 9 + 8)
                         Layout.fillWidth: true
-                        implicitHeight: (stageWidth - 8) * 9 / 16 + 8
+                        implicitHeight: (page.stageWidth - 4) * 9 / 16 + 4
 
                         Rectangle {
                             id: stage
                             objectName: "stage"
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: stageFrame.stageWidth
+                            width: page.stageWidth
                             height: parent.height
                             color: studio.colors.stage
-                            radius: 8
+                            radius: 4
                             // Tally light: the border shows when another app is using the output.
                             border.width: monitor.outputConnected ? 2 : 1
                             border.color: studio.receivingVideo ? studio.colors.accent
@@ -719,8 +743,9 @@ Window {
                                 id: monitor
                                 objectName: "monitor"
                                 anchors.fill: parent
-                                anchors.margins: 4
+                                anchors.margins: 2
                                 opacity: live && !studio.fullPreview ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 120 } }
                             }
                             OutputMonitor {
                                 id: selectionMonitor
@@ -728,6 +753,7 @@ Window {
                                 anchors.fill: monitor
                                 visible: studio.fullPreview
                                 opacity: live ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 120 } }
                             }
                             Item {
                                 anchors.fill: monitor
@@ -811,6 +837,8 @@ Window {
                     RowLayout {
                         id: stageStatus
                         Layout.fillWidth: true
+                        // Room for the stop button, so the preview keeps its size when a pattern starts.
+                        Layout.preferredHeight: 36
                         spacing: 12
                         StatusPill {
                             label: studio.fullPreview ? "Local full-frame preview"
@@ -825,6 +853,19 @@ Window {
                             text: studio.pickingHint || "1920 × 1080 · 30 fps"
                                   + (monitor.live && cameraInput.active ? " · " + cameraInput.appliedZoom.toFixed(2) + "× zoom" : "")
                         }
+                        Detail {
+                            visible: page.roomy && !studio.pickingHint && !monitor.publishing
+                            wrapMode: Text.NoWrap
+                            text: shotBar.statusText
+                        }
+                        Action {
+                            visible: studio.fullPreview
+                            text: "Cancel"
+                            hoverHint: "Esc"
+                            available: !cameraInput.selectionPending
+                            disabledReason: "Wait for the subject selection to finish."
+                            onClicked: studio.closeFullPreview()
+                        }
                         Action {
                             objectName: "stopPatternButton"
                             visible: monitor.publishing
@@ -837,6 +878,8 @@ Window {
                         id: outputMessage
                         Layout.fillWidth: true
                         color: studio.colors.warning
+                        wrapMode: Text.NoWrap
+                        elide: Text.ElideRight
                         text: monitor.message
                         visible: text.length > 0
                     }
@@ -847,6 +890,7 @@ Window {
                         colors: studio.colors
                         fontName: uiFont
                         shotNames: studio.shotNames
+                        singleRow: page.roomy
                         shotMode: cameraInput.shotMode
                         activeShot: cameraInput.activeShot
                         tracking: cameraInput.tracking
@@ -862,9 +906,10 @@ Window {
                 Panel {
                     id: sidePanel
                     objectName: "sidePanel"
-                    x: page.wide ? page.availableWidth - width - 20 : 20
-                    y: page.wide ? 20 : consoleColumn.y + consoleColumn.implicitHeight + 20
-                    width: page.wide ? 320 : page.availableWidth - 40
+                    border.width: 0
+                    x: page.wide ? page.leftEdge + page.consoleWidth + 20 : 20
+                    y: page.wide ? page.topGap : consoleColumn.y + consoleColumn.implicitHeight + 20
+                    width: page.panelWidth
                     height: page.wide ? Math.min(page.columnHeight, panelScroll.contentHeight + 2)
                                       : panelScroll.contentHeight + 2
 
@@ -902,13 +947,14 @@ Window {
                                     }
                                     Detail {
                                         Layout.fillWidth: true
-                                        text: studio.pickingHint || (cameraInput.active && cameraInput.trackingStatus
-                                                                     ? cameraInput.trackingStatus : "Lock onto one person in a group.")
+                                        text: cameraInput.pickerNotice || (cameraInput.active && cameraInput.trackingStatus
+                                                                           ? cameraInput.trackingStatus : "Lock onto one person in a group.")
                                     }
                                     RowLayout {
                                         Layout.fillWidth: true
                                         spacing: 8
                                         Action {
+                                            objectName: "selectSubjectButton"
                                             text: cameraInput.picking ? "Cancel"
                                                   : cameraInput.subjectLocked ? "Change subject" : "Select subject"
                                             tone: cameraInput.picking ? "neutral" : "primary"
@@ -925,13 +971,7 @@ Window {
                                             onClicked: cameraInput.resetSubject()
                                         }
                                     }
-                                    SettingSwitch {
-                                        text: "Center subject"
-                                        checked: cameraInput.centerSubject
-                                        enabled: cameraInput.tracking
-                                        onToggled: cameraInput.centerSubject = checked
-                                    }
-                                    FieldLabel { text: "Framing"; color: studio.colors.muted }
+                                    FieldLabel { text: "Framing"; color: studio.colors.muted; Layout.topMargin: 4 }
                                     Segments {
                                         readonly property var zooms: [1.25, 1.65, 2.0]
                                         accessibleName: "Framing"
@@ -940,6 +980,22 @@ Window {
                                         available: cameraInput.tracking
                                         disabledReason: "Turn on Auto track first."
                                         onActivated: index => cameraInput.maxZoom = zooms[index]
+                                    }
+                                }
+
+                                PanelSection {
+                                    objectName: "trackingOptions"
+                                    Layout.fillWidth: true
+                                    colors: studio.colors
+                                    fontName: uiFont
+                                    title: "Tracking options"
+                                    summary: studio.zoneSet ? "Stage zone on" : ""
+
+                                    SettingSwitch {
+                                        text: "Center subject"
+                                        checked: cameraInput.centerSubject
+                                        enabled: cameraInput.tracking
+                                        onToggled: cameraInput.centerSubject = checked
                                     }
                                     FieldLabel { text: "Movement threshold"; color: studio.colors.muted; Layout.topMargin: 4 }
                                     Segments {
@@ -960,7 +1016,6 @@ Window {
                                         FieldLabel { text: "Stage zone"; color: studio.colors.muted; Layout.fillWidth: true }
                                         Action {
                                             text: cameraInput.editingZone ? "Cancel" : "Edit zone"
-                                            tone: cameraInput.editingZone ? "neutral" : "secondary"
                                             available: studio.directorReady && !cameraInput.picking
                                             disabledReason: cameraInput.picking ? "Close the subject picker to edit the stage zone."
                                                                                : studio.liveVideoHint
@@ -968,8 +1023,8 @@ Window {
                                         }
                                         Action {
                                             text: "Clear"
-                                            available: cameraInput.stageZone.width < .999 || cameraInput.stageZone.height < .999
-                                            disabledReason: "Draw a custom stage zone first."
+                                            tone: "plain"
+                                            visible: studio.zoneSet
                                             onClicked: cameraInput.clearStageZone()
                                         }
                                     }
@@ -986,51 +1041,48 @@ Window {
                                     Component.onCompleted: expanded = !cameraInput.active
 
                                     FieldLabel { text: "Camera"; color: studio.colors.muted }
-                                    Select {
-                                        id: cameraMenu
-                                        objectName: "cameraMenu"
-                                        Layout.fillWidth: true
-                                        Accessible.name: "Input camera"
-                                        model: cameraInput.devices
-                                        textRole: "name"
-                                        valueRole: "link"
-                                        currentIndex: model.findIndex(device => device.link === cameraInput.preferred)
-                                        displayText: currentIndex >= 0 ? currentText : "Choose a camera"
-                                        enabled: !monitor.publishing
-                                        onActivated: cameraInput.selectCamera(currentValue)
-                                    }
                                     RowLayout {
                                         Layout.fillWidth: true
-                                        spacing: 8
-                                        Action { text: "Refresh"; tone: "secondary"; onClicked: cameraInput.refresh() }
-                                        Action {
-                                            text: "Reconnect"
-                                            tone: "secondary"
-                                            available: !!cameraInput.preferred && !monitor.publishing
-                                            disabledReason: monitor.publishing ? "Stop the test pattern to reconnect the camera."
-                                                                               : "Choose a camera first."
-                                            onClicked: cameraInput.reconnect()
+                                        spacing: 4
+                                        Select {
+                                            id: cameraMenu
+                                            objectName: "cameraMenu"
+                                            Layout.fillWidth: true
+                                            Accessible.name: "Input camera"
+                                            model: cameraInput.devices
+                                            textRole: "name"
+                                            valueRole: "link"
+                                            currentIndex: model.findIndex(device => device.link === cameraInput.preferred)
+                                            displayText: currentIndex >= 0 ? currentText : "Choose a camera"
+                                            enabled: !monitor.publishing
+                                            onActivated: cameraInput.selectCamera(currentValue)
                                         }
-                                        Item { Layout.fillWidth: true }
-                                        Action {
-                                            objectName: "stopCameraButton"
-                                            text: "Stop"
-                                            tone: "danger"
-                                            available: cameraInput.active
-                                            disabledReason: "Choose a camera to start the feed."
-                                            onClicked: cameraInput.stop()
-                                        }
+                                        Action { text: "Refresh"; tone: "plain"; onClicked: cameraInput.refresh() }
                                     }
-                                    FieldLabel { text: "Input format"; color: studio.colors.muted; Layout.topMargin: 4 }
+                                    FieldLabel {
+                                        visible: cameraInput.active
+                                        text: "Input format"
+                                        color: studio.colors.muted
+                                        Layout.topMargin: 4
+                                    }
                                     Select {
+                                        visible: cameraInput.active
                                         Layout.fillWidth: true
                                         Accessible.name: "Input format"
                                         model: [{id:"auto", name:"Automatic format"}].concat(cameraInput.modes)
                                         textRole: "name"
                                         valueRole: "id"
                                         currentIndex: Math.max(0, model.findIndex(mode => mode.id === cameraInput.mode))
-                                        enabled: cameraInput.active
                                         onActivated: cameraInput.selectMode(currentValue)
+                                    }
+                                    // A stopped camera starts from the preview instead.
+                                    RowLayout {
+                                        visible: cameraInput.active
+                                        Layout.fillWidth: true
+                                        Layout.topMargin: 4
+                                        spacing: 8
+                                        Action { text: "Reconnect"; onClicked: cameraInput.reconnect() }
+                                        Action { text: "Stop"; tone: "danger"; onClicked: cameraInput.stop() }
                                     }
                                     SettingSwitch {
                                         text: "Auto reconnect"
@@ -1042,45 +1094,66 @@ Window {
                                         visible: cameraInput.active && !monitor.live
                                         text: cameraInput.status
                                     }
-                                    Action { text: "Video quality…"; tone: "secondary"; onClicked: qualityPopup.open() }
+                                    Action { text: "Video quality…"; onClicked: qualityPopup.open() }
                                 }
 
                                 PanelSection {
                                     Layout.fillWidth: true
                                     colors: studio.colors
                                     fontName: uiFont
+                                    objectName: "profilesSection"
                                     title: "Profiles & shortcuts"
                                     summary: cameraInput.profileName
 
                                     FieldLabel { text: "Service profile"; color: studio.colors.muted }
+                                    Detail {
+                                        Layout.fillWidth: true
+                                        visible: cameraInput.profiles.length === 0
+                                        text: "Save your camera, tracking settings and shot presets to bring them back in one step."
+                                    }
                                     RowLayout {
                                         Layout.fillWidth: true
                                         spacing: 8
                                         Select {
                                             Layout.fillWidth: true
+                                            visible: model.length > 0
                                             model: cameraInput.profiles
                                             currentIndex: model.indexOf(cameraInput.profileName)
                                             displayText: currentIndex >= 0 ? currentText : "Choose a profile"
                                             Accessible.name: "Service profile"
-                                            enabled: !monitor.publishing && model.length > 0
+                                            enabled: !monitor.publishing
                                             onActivated: index => cameraInput.loadProfile(textAt(index))
                                         }
                                         Action {
                                             text: "Save profile…"
-                                            tone: "secondary"
                                             onClicked: { profileField.text = cameraInput.profileName; profilePopup.open() }
                                         }
                                     }
                                     Detail { Layout.fillWidth: true; text: cameraInput.directorMessage; visible: text.length > 0 }
+                                    FieldLabel { text: "Shot shortcuts"; color: studio.colors.muted; Layout.topMargin: 8 }
+                                    ShortcutList {
+                                        Layout.fillWidth: true
+                                        colors: studio.colors
+                                        fontName: uiFont
+                                        global: directorHotkeys.enabled
+                                        shortcuts: [{ name: "Auto", key: "R" }]
+                                                   .concat(studio.shotNames.map((name, index) => ({ name: name, key: String(index + 1) })))
+                                                   .concat([{ name: "Hold shot", key: "H" }])
+                                    }
                                     SettingSwitch {
-                                        text: "Global shot shortcuts"
+                                        Layout.topMargin: 4
+                                        text: "Use shortcuts in other apps"
                                         checked: directorHotkeys.enabled
                                         onToggled: {
                                             directorHotkeys.enabled = checked
                                             checked = Qt.binding(() => directorHotkeys.enabled)
                                         }
-                                        ToolTip.visible: hovered
-                                        ToolTip.text: "Ctrl+Alt+1, 2, 3 for presets, H to hold, R to resume."
+                                    }
+                                    Detail {
+                                        Layout.fillWidth: true
+                                        visible: directorHotkeys.status.length === 0
+                                        text: directorHotkeys.enabled ? "In this app, Ctrl without Alt works too."
+                                                                      : "Adds Alt to each shortcut, so you can change shots while another app is in front."
                                     }
                                     Detail {
                                         Layout.fillWidth: true
@@ -1109,7 +1182,7 @@ Window {
                                               ? "Add a separate audio input in your streaming app and choose " + cameraInput.audioInputs.join(" or ") + "."
                                               : "Add your camera microphone or capture card as a separate audio input in your streaming app."
                                     }
-                                    Action { text: "Check audio sync…"; tone: "secondary"; onClicked: syncPopup.open() }
+                                    Action { text: "Check audio sync…"; onClicked: syncPopup.open() }
                                 }
                             }
                         }

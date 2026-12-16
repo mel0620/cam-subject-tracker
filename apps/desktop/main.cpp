@@ -71,14 +71,14 @@ int main(int argc, char *argv[]) {
         auto* moreMenu = root->findChild<QObject*>("moreMenu");
         auto* outputBadge = root->findChild<QObject*>("outputBadge");
         auto* window = qobject_cast<QQuickWindow*>(root);
-        auto* stopCamera = root->findChild<QQuickItem*>("stopCameraButton");
-        if (!monitor || !moreMenu || !outputBadge || !window || !stopCamera) return 2;
-        QTimer::singleShot(150, &app, [window, stopCamera] {
-            const auto point = stopCamera->mapToScene({stopCamera->width()/2, stopCamera->height()/2});
+        auto* unavailable = root->findChild<QQuickItem*>("selectSubjectButton");
+        if (!monitor || !moreMenu || !outputBadge || !window || !unavailable) return 2;
+        QTimer::singleShot(150, &app, [window, unavailable] {
+            const auto point = unavailable->mapToScene({unavailable->width()/2, unavailable->height()/2});
             QMouseEvent hover(QEvent::MouseMove, point, window->mapToGlobal(point.toPoint()),
                               Qt::NoButton, Qt::NoButton, Qt::NoModifier);
             QCoreApplication::sendEvent(window, &hover);
-            if (stopCamera->property("available").toBool() || !stopCamera->property("disabledHovered").toBool() ||
+            if (unavailable->property("available").toBool() || !unavailable->property("disabledHovered").toBool() ||
                 window->cursor().shape() != Qt::ForbiddenCursor) QCoreApplication::exit(19);
         });
         if (!QMetaObject::invokeMethod(moreMenu, "themeSelected", Q_ARG(QString, "light")) ||
@@ -160,7 +160,8 @@ int main(int argc, char *argv[]) {
             // The preview and shot bar must be fully visible before any scrolling.
             auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
             if (!window) return 5;
-            const QList<QSize> sizes{{1230,820}, {900,560}, {889,560}, {600,760}, {520,560}};
+            const QList<QSize> sizes{{1230,820}, {900,560}, {889,560}, {600,760}, {520,560},
+                                     {1366,697}, {1920,1009}, {2560,1369}, {3440,1369}};
             auto* step = new QTimer(&app);
             QObject::connect(step, &QTimer::timeout, &app, [window, sizes, index = -1]() mutable {
                 const QRectF frame(QPointF(), QSizeF(window->size()));
@@ -169,6 +170,22 @@ int main(int argc, char *argv[]) {
                     if (!item || (index >= 0 && !frame.contains(item->mapRectToScene(item->boundingRect())))) {
                         qWarning("%s is outside the window at %d x %d", name, window->width(), window->height());
                         QCoreApplication::exit(20);
+                        return;
+                    }
+                }
+                if (index >= 0 && window->width() >= 1200) {
+                    // Side by side, the controls line up with the preview and the panel sits next to it.
+                    const auto area = [window](const char* name) {
+                        const auto* item = window->findChild<QQuickItem*>(name);
+                        return item ? item->mapRectToScene(item->boundingRect()) : QRectF();
+                    };
+                    const auto stage = area("stage"), bar = area("shotBar"), panel = area("sidePanel");
+                    if (std::abs(bar.left()-stage.left()) > 1.5 || std::abs(bar.right()-stage.right()) > 1.5 ||
+                        std::abs(panel.left()-stage.right()-20) > 1.5 ||
+                        // The preview grows until it runs out of width or height.
+                        (panel.width() > 321 && window->height()-bar.bottom() > 24)) {
+                        qWarning("Controls do not line up with the preview at %d x %d", window->width(), window->height());
+                        QCoreApplication::exit(21);
                         return;
                     }
                 }
@@ -194,6 +211,12 @@ int main(int argc, char *argv[]) {
                 QTimer::singleShot(300, window, [window] {
                     QMetaObject::invokeMethod(window->findChild<QObject*>("moreButton"), "clicked");
                 });
+            const int sectionIndex = arguments.indexOf("--section");
+            if (sectionIndex >= 0) {
+                auto* section = window->findChild<QObject*>(arguments.value(sectionIndex + 1));
+                if (!section) return 9;
+                section->setProperty("expanded", true);
+            }
             if (arguments.contains("--quality-panel") || arguments.contains("--donate-panel")) {
                 const char* name = arguments.contains("--donate-panel") ? "donatePopup" : "videoQualityPopup";
                 auto* popup=window->findChild<QObject*>(name);

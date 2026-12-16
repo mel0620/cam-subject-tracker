@@ -24,6 +24,10 @@ ColumnLayout {
         objectName: "sectionHeader"
         Layout.fillWidth: true
         implicitHeight: 44
+        // The highlight reaches past the text, which lines up with the rest of the panel.
+        leftInset: -8
+        rightInset: -8
+        padding: 0
         text: section.title
         hoverEnabled: true
         Accessible.role: Accessible.Button
@@ -41,11 +45,30 @@ ColumnLayout {
         }
         contentItem: RowLayout {
             spacing: 8
+            Text {
+                text: section.title
+                color: section.colors.ink
+                font.family: section.fontName
+                font.pixelSize: 15
+                font.weight: Font.DemiBold
+            }
+            Text {
+                objectName: "sectionSummary"
+                Layout.fillWidth: true
+                visible: !section.expanded
+                text: section.summary
+                color: section.colors.muted
+                font.family: section.fontName
+                font.pixelSize: 13
+                horizontalAlignment: Text.AlignRight
+                elide: Text.ElideRight
+            }
+            Item { Layout.fillWidth: true; visible: section.expanded }
             Item {
-                Layout.leftMargin: 4
                 implicitWidth: 12
                 implicitHeight: 12
                 rotation: section.expanded ? 90 : 0
+                Behavior on rotation { NumberAnimation { duration: 120 } }
                 Canvas {
                     id: chevron
                     anchors.fill: parent
@@ -64,32 +87,14 @@ ColumnLayout {
                     }
                 }
             }
-            Text {
-                text: section.title
-                color: section.colors.ink
-                font.family: section.fontName
-                font.pixelSize: 15
-                font.weight: Font.DemiBold
-            }
-            Text {
-                objectName: "sectionSummary"
-                Layout.fillWidth: true
-                Layout.rightMargin: 4
-                visible: !section.expanded
-                text: section.summary
-                color: section.colors.muted
-                font.family: section.fontName
-                font.pixelSize: 13
-                horizontalAlignment: Text.AlignRight
-                elide: Text.ElideRight
-            }
-            Item { Layout.fillWidth: true; visible: section.expanded }
         }
     }
     ColumnLayout {
         id: body
         objectName: "sectionBody"
         visible: section.expanded
+        opacity: section.expanded ? 1 : 0
+        Behavior on opacity { enabled: section.expanded; NumberAnimation { duration: 120 } }
         Layout.fillWidth: true
         Layout.topMargin: 4
         Layout.bottomMargin: 16

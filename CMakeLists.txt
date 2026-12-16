@@ -56,7 +56,7 @@ set_source_files_properties(apps/desktop/app.rc PROPERTIES
 set_target_properties(cam_tracker PROPERTIES AUTOMOC ON)
 qt_add_resources(cam_tracker "ui" PREFIX "/" BASE apps/desktop FILES
   apps/desktop/Main.qml apps/desktop/AppButton.qml apps/desktop/SegmentedControl.qml apps/desktop/ShotBar.qml
-  apps/desktop/PanelSection.qml apps/desktop/MoreMenu.qml apps/desktop/SubjectBox.qml apps/desktop/StageZoneEditor.qml apps/desktop/Palettes.js apps/desktop/assets/app-icon.png apps/desktop/assets/Geist-Regular.ttf
+  apps/desktop/PanelSection.qml apps/desktop/ShortcutList.qml apps/desktop/MoreMenu.qml apps/desktop/SubjectBox.qml apps/desktop/StageZoneEditor.qml apps/desktop/Palettes.js apps/desktop/assets/app-icon.png apps/desktop/assets/Geist-Regular.ttf
   apps/desktop/assets/Geist-Medium.ttf apps/desktop/assets/Geist-SemiBold.ttf
   apps/desktop/assets/donate/maya.jpg apps/desktop/assets/donate/gcash.jpg apps/desktop/assets/donate/maribank.jpg)
 target_compile_definitions(cam_tracker PRIVATE CST_VERSION="${PROJECT_VERSION}")
@@ -77,7 +77,7 @@ if(BUILD_TESTING)
   target_link_libraries(subject_box_test PRIVATE Qt6::Quick Qt6::Test)
   qt_add_resources(subject_box_test "subject_box" PREFIX "/" BASE apps/desktop FILES apps/desktop/SubjectBox.qml apps/desktop/StageZoneEditor.qml
     apps/desktop/AppButton.qml apps/desktop/SegmentedControl.qml apps/desktop/ShotBar.qml apps/desktop/PanelSection.qml
-    apps/desktop/MoreMenu.qml apps/desktop/Palettes.js)
+    apps/desktop/ShortcutList.qml apps/desktop/MoreMenu.qml apps/desktop/Palettes.js)
   add_test(NAME desktop_subject_click COMMAND subject_box_test)
   set_tests_properties(desktop_subject_click PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 15)
   add_executable(frame_tests tests/frame_tests.cpp)

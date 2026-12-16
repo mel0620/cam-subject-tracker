@@ -34,7 +34,7 @@ With **Auto track** enabled, the app follows a single detected person. It can de
 
 **Threshold Medium** holds a steady shot through small motions and brief gestures. Use **Threshold High** for a steadier podium shot or **Threshold Low** when you want the camera to follow smaller changes in position. Panning waits for sustained subject movement, and zooming waits longer for a sustained change in apparent subject height.
 
-Turn on **Center subject** to place the tracked person in the middle of the output shot as space in the source image allows. The app still waits for sustained movement before reframing. This setting is saved for your next session.
+Turn on **Tracking options → Center subject** to place the tracked person in the middle of the output shot as space in the source image allows. The app still waits for sustained movement before reframing. This setting is saved for your next session.
 
 Turning off **Auto track** eases the current framing back to a full wide shot.
 
@@ -44,9 +44,9 @@ Open **⋯ → Theme** to choose **Slate Dark**, **Midnight**, **Light**, or **W
 
 ### Live production controls
 
-- **Stage zone** opens the full input locally. Use **Edit zone** and drag around the area you want to track. **Clear** restores full-frame detection.
+- **Tracking options → Stage zone** opens the full input locally. Use **Edit zone** and drag around the area you want to track. Press **Esc** or **Cancel** to leave without changing it. **Clear** appears once a zone is set and restores full-frame detection.
 - **Hold shot** freezes the crop while the camera continues delivering live video. Choose **Resume tracking** or **Auto** to return control to the tracker.
-- **Wide Stage**, **Pulpit**, and **Center Stage** recall saved crops. The shot bar highlights the one in use. **Save preset…** replaces a slot with the current shot. In the app, use **Ctrl+1**, **Ctrl+2**, or **Ctrl+3** for presets, **Ctrl+H** to hold, and **Ctrl+R** to resume. Turn on **Profiles & shortcuts → Global shot shortcuts** for the corresponding **Ctrl+Alt** shortcuts while another app has focus.
+- **Wide Stage**, **Pulpit**, and **Center Stage** recall saved crops. The shot bar highlights the one in use. **Save preset…** replaces a slot with the current shot. In the app, use **Ctrl+1**, **Ctrl+2**, or **Ctrl+3** for presets, **Ctrl+H** to hold, and **Ctrl+R** to resume. **Profiles & shortcuts** lists these keys. Turn on **Use shortcuts in other apps** there for the corresponding **Ctrl+Alt** shortcuts while another app has focus.
 - **Profiles & shortcuts → Service profile** restores a saved camera, format, tracking options, stage zone, shot presets, and video quality adjustments. **Save profile…** creates a new profile or updates one with the same name.
 - After the same camera reconnects, the app resumes a manual subject lock only after a confident match. The reference lasts for the current app session. **Stop**, **Unlock subject**, and switching cameras clear it.
 - **Streaming setup → Check audio sync…** compares the visible clap time with the audio peak in a recording. The app can find the peak in a Windows-readable MP4 or MOV. For other formats, enter both timestamps manually. Apply the calculated offset in your streaming app.

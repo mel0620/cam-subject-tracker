@@ -232,6 +232,46 @@ private slots:
         QVERIFY(!body->isVisible());
     }
 
+    void shortcutListShowsTheKeysThatWork() {
+        QQuickWindow window;
+        window.resize(320,240);
+        QQmlEngine engine;
+        auto object = create(engine, R"(
+            ShortcutList {
+                colors: Palettes.get("slate")
+                fontName: "Segoe UI"
+                width: 300
+                shortcuts: [{ name: "Pulpit", key: "2" }, { name: "Hold shot", key: "H" }]
+            }
+        )");
+        auto* list = qobject_cast<QQuickItem*>(object.get());
+        QVERIFY(list);
+        list->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* pulpit = findItem(list,"shortcut0");
+        auto* hold = findItem(list,"shortcut1");
+        QVERIFY(pulpit && hold);
+        QCOMPARE(pulpit->property("description").toString(), QString("Pulpit: Ctrl+2"));
+        QCOMPARE(hold->property("description").toString(), QString("Hold shot: Ctrl+H"));
+        list->setProperty("global", true);
+        QCOMPARE(hold->property("description").toString(), QString("Hold shot: Ctrl+Alt+H"));
+    }
+
+    void plainActionHasNoOutline() {
+        QQmlEngine engine;
+        auto object = create(engine, R"(
+            Item {
+                readonly property var plain: Palettes.action(Palettes.get("slate"), "plain")
+                readonly property color border: plain.border
+                readonly property color fill: plain.fill
+            }
+        )");
+        QVERIFY(object);
+        QCOMPARE(object->property("border").value<QColor>().alpha(), 0);
+        QCOMPARE(object->property("fill").value<QColor>().alpha(), 0);
+    }
+
     void moreMenuWorksFromTheKeyboard() {
         QQuickWindow window;
         window.resize(600,400);

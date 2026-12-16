@@ -48,17 +48,18 @@ Item {
             text: button.text
             font: button.font
             color: button.enabled ? control.actionColors.ink : control.colors.muted
+            opacity: button.enabled ? 1 : 0.7
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }
         background: Rectangle {
             radius: 6
-            color: !button.enabled ? (control.disabledHovered ? control.colors.surface : control.colors.field)
+            color: !button.enabled ? (control.disabledHovered ? control.colors.hover : "transparent")
                  : button.down ? control.actionColors.pressed
                  : button.hovered ? control.actionColors.hover : control.actionColors.fill
             border.color: control.disabledHovered ? control.colors.strongLine : button.visualFocus ? control.colors.accent
-                        : button.enabled ? control.actionColors.border : control.colors.line
+                        : button.enabled || control.tone === "plain" ? control.actionColors.border : control.colors.line
         }
     }
 }

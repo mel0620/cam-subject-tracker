@@ -50,6 +50,10 @@ function action(colors, tone) {
         return { ink: colors.primaryInk, fill: colors.accent,
                  hover: colors.primaryHover, pressed: colors.primaryPressed, border: colors.accent }
     }
+    if (tone === "plain") {
+        return { ink: colors.ink, fill: "transparent",
+                 hover: colors.hover, pressed: colors.pressed, border: "transparent" }
+    }
     if (tone === "neutral") {
         return { ink: colors.ink, fill: colors.surface,
                  hover: colors.hover, pressed: colors.pressed, border: colors.line }
