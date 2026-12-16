@@ -64,6 +64,10 @@ All 30 native tests passed on Windows 11. The DirectShow probe confirmed that th
 
 The smoke and soak harnesses use OBS itself or its installed capture module. They use scoped per-user test registration when exercising a development build on a machine without a registered camera. Machine-wide deployment is exercised separately through the MSI lifecycle test. The repository includes a Windows CI job. Its remote run status must be checked after pushing to a GitHub repository.
 
+## Subject memory and live console in build 0.6.0
+
+All 117 native tests passed on Windows 11. `track_replay` ran the tracker on OpenCV's 795-frame `vtest.avi` pedestrian clip from 24 starting points, with identities labeled by eye every half second. The previous tracker followed the wrong person in 23% of followed samples and missed a visible subject in 214 samples. This build measured 2% and 8. The clip was also used to find and fix faults during development, so expect lower accuracy on new scenes. The remaining errors were mostly between people in similar clothing. The two-person fixture confirmed that a replacement capture worker recognizes the locked subject from views passed in memory. On the development PC with a live camera, the capture worker used 1.35 CPU cores and 202 MB, compared with 1.25 cores and 83 MB before. Stage lighting, matching robes or suits, and a live service remain untested.
+
 ## Release gate
 
 - [ ] Record machine-wide install, repair, OBS enumeration and uninstall on each supported Windows version.
