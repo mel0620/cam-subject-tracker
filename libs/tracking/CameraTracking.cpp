@@ -130,8 +130,10 @@ QJsonObject CameraTracking::report(const QRectF& crop, QSize source, QSize outpu
     else if (!result_) status="Starting person detection";
     else if (following) status=framing_.manual() ? "Subject locked" : "Following person";
     else if (framing_.manual()) status="Subject locked · waiting for the same person";
+    else if (framing_.remembering()) status="Waiting for the same person";
     else if (boxes.size()>1) status="Select a person in the preview";
     else status="Looking for a person";
+    if (enabled_ && result_ && error_.isEmpty() && !result_->recognizing) status+=" · recognition unavailable, using clothing colors";
     const auto full=fit(QSizeF(source),output);
     QJsonObject details{{"trackingStatus",status},{"trackingError",enabled_ ? error_ : QString{}},{"boxes",boxes},
             {"zoom",source.width()/crop.width()},{"picking",picking_},{"subjectLocked",framing_.manual()},
