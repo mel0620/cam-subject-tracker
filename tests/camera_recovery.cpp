@@ -33,6 +33,23 @@ int fakeCamera(QCoreApplication& app) {
     return app.exec();
 }
 
+bool activeShotFollowsTheShotMode(CameraInput& input) {
+    if (input.activeShot() != -1) return false;
+    for (int slot = 0; slot < 3; ++slot) {
+        input.recallShot(slot);
+        if (input.activeShot() != slot) return false;
+    }
+    input.recallShot(3);
+    if (input.activeShot() != 2) return false;
+    input.holdShot();
+    if (input.activeShot() != -1) return false;
+    input.recallShot(1);
+    input.resumeTracking();
+    if (input.activeShot() != -1) return false;
+    input.recallShot(0);
+    return input.activeShot() == 0;
+}
+
 int checkRefresh(QCoreApplication& app, const QByteArray& channel) {
     QTemporaryDir fixture;
     if (!fixture.isValid()) return 1;
@@ -56,7 +73,13 @@ int checkRefresh(QCoreApplication& app, const QByteArray& channel) {
                 return;
             }
             std::puts("PASS: capture kept publishing through an empty device refresh.");
+            const bool followed = activeShotFollowsTheShotMode(input);
             input.stop();
+            if (!followed || input.activeShot() != -1) {
+                std::fputs("The active shot did not follow the shot mode.\n", stderr);
+                app.exit(4);
+                return;
+            }
             app.exit(0);
         }
     });

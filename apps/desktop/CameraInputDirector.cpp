@@ -63,6 +63,7 @@ void CameraInput::recallShot(int slot) {
     if (!live_ || !worker_ || slot<0 || slot>=int(shotPresets_.size())) return;
     shotCrop_=shotPresets_[slot];
     shotMode_="preset";
+    shotSlot_=slot;
     writeControls();
     emit trackingChanged();
 }
