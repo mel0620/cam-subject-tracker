@@ -58,7 +58,7 @@ void CameraTracking::readControls() {
     if (frame<0 || index<0) {
         framing_.reset();
         if (newSession && enabled) {
-            if (auto restored=decodeLock(data["restoreLock"])) framing_.restoreLock(*restored,TrackingClock::now());
+            if (auto restored=decodeLock(data["restoreLock"])) framing_.restoreLock(*restored,TrackingClock::now(),std::move(restoredViews_));
         }
         return;
     }
@@ -81,8 +81,8 @@ QRectF CameraTracking::process(const QImage& source) {
         nextSample_=now+std::chrono::milliseconds(125);
         readControls();
         if (enabled_ && error_.isEmpty()) {
-            if (!detector_) detector_=std::make_unique<PersonDetector>(QCoreApplication::applicationDirPath()+"/person.onnx");
-            detector_->submit(source);
+            if (!detector_) detector_=std::make_unique<PersonDetector>(QCoreApplication::applicationDirPath());
+            detector_->submit(source,framing_.attention());
         }
     }
     if (enabled_ && detector_) {
@@ -130,8 +130,10 @@ QJsonObject CameraTracking::report(const QRectF& crop, QSize source, QSize outpu
     else if (!result_) status="Starting person detection";
     else if (following) status=framing_.manual() ? "Subject locked" : "Following person";
     else if (framing_.manual()) status="Subject locked · waiting for the same person";
+    else if (framing_.remembering()) status="Waiting for the same person";
     else if (boxes.size()>1) status="Select a person in the preview";
     else status="Looking for a person";
+    if (enabled_ && result_ && error_.isEmpty() && !result_->recognizing) status+=" · recognition unavailable, using clothing colors";
     const auto full=fit(QSizeF(source),output);
     QJsonObject details{{"trackingStatus",status},{"trackingError",enabled_ ? error_ : QString{}},{"boxes",boxes},
             {"zoom",source.width()/crop.width()},{"picking",picking_},{"subjectLocked",framing_.manual()},
@@ -141,6 +143,11 @@ QJsonObject CameraTracking::report(const QRectF& crop, QSize source, QSize outpu
                                                full.width()/output.width(),full.height()/output.height()))}};
     if (auto locked=framing_.lockReference()) details["lockReference"]=encodeLock(*locked);
     return details;
+}
+std::optional<QJsonArray> CameraTracking::takeViews() {
+    if (!framing_.manual() || framing_.memory().revision()==sentViews_) return std::nullopt;
+    sentViews_=framing_.memory().revision();
+    return encodeViews(framing_.memory().views());
 }
 void renderCameraFrame(const QImage& source, QRectF crop, QImage& target) {
     const auto destination=fit(crop.size(),target.size());

@@ -1,5 +1,6 @@
 #include "frames.hpp"
 #include "CameraTracking.hpp"
+#include "Director.hpp"
 #include "audio_devices.hpp"
 #include "audio_sync.hpp"
 #include <QCoreApplication>
@@ -18,6 +19,7 @@
 #include <devpkey.h>
 #include <wrl/client.h>
 #include <cstdio>
+#include <iostream>
 #include <thread>
 #include <stdexcept>
 using Microsoft::WRL::ComPtr;
@@ -100,6 +102,17 @@ QString hardwareKey(DEVINST node) {
     }
     return {};
 }
+// The controller sends a locked subject's views as one line when it replaces a worker.
+std::vector<cst::LookPtr> readViews(const QString& option) {
+    if (option!="--views") return {};
+    std::string line;
+    std::getline(std::cin,line);
+    return cst::decodeViews(QJsonDocument::fromJson(QByteArray::fromStdString(line)).array());
+}
+void sendReport(QJsonObject report, cst::CameraTracking& tracking) {
+    if (auto views=tracking.takeViews()) report["lockViews"]=*views;
+    send(report);
+}
 void run(const QStringList& args) {
     if (args.value(1)=="--find-clap") {
         bool valid{};
@@ -120,6 +133,7 @@ void run(const QStringList& args) {
         const QImage image(args.value(2));
         if (image.isNull()) throw std::runtime_error("Cannot load tracking test image");
         cst::CameraTracking tracking(args.value(3));
+        tracking.restoreViews(readViews(args.value(6)));
         cst::VideoQualityFilter quality;
         const auto limit=cst::TrackingClock::now()+std::chrono::seconds(testPicker ? 15 : 5);
         const auto channel=args.value(5);
@@ -143,7 +157,7 @@ void run(const QStringList& args) {
             if (testPicker) {
                 if (renderCount++%5==0) {
                     picker.send(image,tracking.picking());
-                    send(report);
+                    sendReport(report,tracking);
                 }
                 if (cst::TrackingClock::now()>=limit) return;
                 std::this_thread::sleep_for(std::chrono::milliseconds(33));
@@ -238,6 +252,7 @@ void run(const QStringList& args) {
     PickerPreview picker(args[3]);
     QImage top(w,h,QImage::Format_RGB32);
     cst::CameraTracking tracking(args.value(7));
+    tracking.restoreViews(readViews(args.value(8)));
     cst::VideoQualityFilter quality;
     unsigned frames{};
     for (;;) {
@@ -277,7 +292,7 @@ void run(const QStringList& args) {
             auto report=tracking.report(crop,top.size(),QSize(cst::Width,cst::Height));
             report["frames"]=int(frames);
             report["timestamp"]=double(timestamp);
-            send(report);
+            sendReport(report,tracking);
         }
         if (args.value(6).toUInt() && frames>=args[6].toUInt()) return;
     }

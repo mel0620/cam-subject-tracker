@@ -6,6 +6,7 @@
 #include <QElapsedTimer>
 #include <QProcess>
 #include <QTemporaryDir>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QRectF>
 #include <QUrl>
@@ -41,6 +42,7 @@ class CameraInput final : public QObject {
     Q_PROPERTY(QRectF previewViewport READ previewViewport NOTIFY trackingChanged)
     Q_PROPERTY(bool editingZone READ editingZone WRITE setEditingZone NOTIFY trackingChanged)
     Q_PROPERTY(QString shotMode READ shotMode NOTIFY trackingChanged)
+    Q_PROPERTY(int activeShot READ activeShot NOTIFY trackingChanged)
     Q_PROPERTY(QStringList profiles READ profiles NOTIFY profilesChanged)
     Q_PROPERTY(QString profileName READ profileName NOTIFY profilesChanged)
     Q_PROPERTY(QString directorMessage READ directorMessage NOTIFY profilesChanged)
@@ -76,6 +78,7 @@ public:
     QRectF previewViewport() const { return previewViewport_; }
     bool editingZone() const { return editingZone_; }
     QString shotMode() const { return shotMode_; }
+    int activeShot() const { return shotMode_=="preset" ? shotSlot_ : -1; }
     QStringList profiles() const { return profiles_.keys(); }
     QString profileName() const { return profileName_; }
     QString directorMessage() const { return directorMessage_; }
@@ -150,7 +153,9 @@ private:
     QRectF stageZone_{0,0,1,1}, previewViewport_{0,0,1,1}, programCrop_{0,0,1,1}, shotCrop_{0,0,1,1};
     std::array<QRectF,3> shotPresets_;
     QJsonObject profiles_, recoveryLock_;
+    QJsonArray recoveryViews_; // Kept in memory only. Profiles and settings never include it.
     QString profileName_, directorMessage_, shotMode_;
+    int shotSlot_{-1};
     bool editingZone_{};
     bool syncBusy_{};
     QString syncStatus_;

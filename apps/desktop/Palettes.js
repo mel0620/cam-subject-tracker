@@ -3,7 +3,7 @@
 const themes = {
     slate: {
         canvas: "#0b111d", surface: "#111b2b", field: "#0c1523", header: "#0e1726",
-        line: "#263449", strongLine: "#516781", ink: "#eef4ff", muted: "#a4b3c9",
+        line: "#263449", strongLine: "#586f8a", ink: "#eef4ff", muted: "#a4b3c9",
         accent: "#58e1ae", secondary: "#a8c9ff", danger: "#ff9da9",
         warning: "#f7cc89", primaryInk: "#0c2a24",
         primaryPressed: "#38bd90", primaryHover: "#7aecbf",
@@ -49,6 +49,10 @@ function action(colors, tone) {
     if (tone === "primary") {
         return { ink: colors.primaryInk, fill: colors.accent,
                  hover: colors.primaryHover, pressed: colors.primaryPressed, border: colors.accent }
+    }
+    if (tone === "plain") {
+        return { ink: colors.ink, fill: "transparent",
+                 hover: colors.hover, pressed: colors.pressed, border: "transparent" }
     }
     if (tone === "neutral") {
         return { ink: colors.ink, fill: colors.surface,
