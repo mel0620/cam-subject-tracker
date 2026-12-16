@@ -224,6 +224,13 @@ private slots:
         auto* summary = findItem(section,"sectionSummary");
         QVERIFY(!body->isVisible());
         QVERIFY(summary->isVisible());
+        // Hover brightens the row and draws no box between the dividers.
+        auto* header = findItem(section,"sectionHeader");
+        auto* background = header->property("background").value<QQuickItem*>();
+        const auto resting = summary->property("color").value<QColor>();
+        QTest::mouseMove(&window, centerOf(header));
+        QTRY_VERIFY(summary->property("color").value<QColor>().lightness() > resting.lightness());
+        QCOMPARE(background->property("color").value<QColor>().alpha(), 0);
         QTest::keyClick(&window, Qt::Key_Tab);
         QTest::keyClick(&window, Qt::Key_Space);
         QVERIFY(body->isVisible());
