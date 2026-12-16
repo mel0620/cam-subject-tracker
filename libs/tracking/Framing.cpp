@@ -16,7 +16,6 @@ double colorMatch(const std::optional<ClothingColors>& locked, const std::option
     for (size_t i=0; i<locked->size(); ++i) similarity += std::min((*locked)[i],(*candidate)[i]);
     return similarity;
 }
-constexpr auto Hold = std::chrono::milliseconds(750);
 constexpr auto LockedHold = std::chrono::milliseconds(2400);
 constexpr auto ConfirmMovement = std::chrono::milliseconds(550);
 constexpr auto ConfirmZoom = std::chrono::milliseconds(1100);
@@ -72,6 +71,8 @@ void Framing::reset() {
     recentClothing_.reset();
     velocity_ = {};
     reacquiring_ = {};
+    memory_.clear();
+    forgetPeople();
 }
 bool Framing::hasTarget(TrackingClock::time_point now) const {
     return !person_.isEmpty() && now - lastSeen_ <= Hold;
@@ -85,18 +86,30 @@ void Framing::lock(const Detection& detection, TrackingClock::time_point time) {
     reacquiring_ = {};
     manual_ = true;
     goalsSeeded_ = false;
+    memory_.clear();
+    forgetPeople();
+    trackSubject(detection);
 }
 void Framing::restoreLock(const Detection& detection, TrackingClock::time_point now, std::vector<LookPtr> views) {
     // A new capture session must confirm the subject from fresh frames.
     lock(detection,now-std::chrono::seconds(5));
+    std::erase(views,nullptr);
+    if (views.empty()) return;
     memory_.restore(std::move(views));
+    // Track numbers from the previous session mean nothing now.
+    forgetPeople();
+    searching_ = true;
 }
 std::optional<Detection> Framing::lockReference() const {
     if (!manual_ || !lockedClothing_) return std::nullopt;
     return Detection{person_,1.0f,lockedClothing_};
 }
 void Framing::update(const TrackingResult& result) {
-    if (manual_) { updateLocked(result); return; }
+    if (!memory_.empty()) { updateRemembered(result); return; }
+    if (const auto* subject = manual_ ? updateLocked(result) : updateAutomatic(result)) trackSubject(*subject);
+    else if (person_.isEmpty()) subjectTrack_ = -1;
+}
+const Detection* Framing::updateAutomatic(const TrackingResult& result) {
     const Detection* best{};
     double score = -1;
     double second = -1;
@@ -126,10 +139,11 @@ void Framing::update(const TrackingResult& result) {
         person_ = best->box;
         lastSeen_ = result.time;
     }
+    return best;
 }
-void Framing::updateLocked(const TrackingResult& result) {
+const Detection* Framing::updateLocked(const TrackingResult& result) {
     using Seconds = std::chrono::duration<double>;
-    if (result.time <= lastSeen_) return;
+    if (result.time <= lastSeen_) return nullptr;
     const auto age = result.time - lastSeen_;
     const double elapsed = Seconds(age).count();
     const bool searching = age > Hold;
@@ -168,7 +182,7 @@ void Framing::updateLocked(const TrackingResult& result) {
     }
     if (!best || (runnerUp >= 0 && bestScore-runnerUp < (searching ? 0.15 : 0.12))) {
         reacquiring_ = {};
-        return;
+        return nullptr;
     }
     if (searching) {
         if (reacquiring_.isEmpty() || result.time-lastReacquireSeen_>std::chrono::milliseconds(550) ||
@@ -177,7 +191,7 @@ void Framing::updateLocked(const TrackingResult& result) {
         lastReacquireSeen_=result.time;
         const auto confirmation = age > std::chrono::seconds(4) || bestDistance > 0.20
             ? std::chrono::milliseconds(750) : std::chrono::milliseconds(350);
-        if (result.time-reacquireSince_ < confirmation) return;
+        if (result.time-reacquireSince_ < confirmation) return nullptr;
         goalsSeeded_ = false;
     }
     const auto movement = (best->box.center()-person_.center())/elapsed;
@@ -198,6 +212,7 @@ void Framing::updateLocked(const TrackingResult& result) {
     person_=best->box;
     lastSeen_=result.time;
     reacquiring_={};
+    return best;
 }
 QRectF Framing::crop(QSize source, double zoom, bool enabled, TrackingClock::time_point now,
                     double movementThreshold, bool centerSubject,

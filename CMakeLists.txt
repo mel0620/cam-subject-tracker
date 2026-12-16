@@ -27,7 +27,7 @@ foreach(required "${ort_native}/onnxruntime.dll" ${models})
 endforeach()
 add_library(video_quality STATIC libs/tracking/VideoQuality.cpp)
 target_link_libraries(video_quality PUBLIC Qt6::Core)
-add_library(person_tracking STATIC libs/tracking/Detector.cpp libs/tracking/Framing.cpp libs/tracking/CameraTracking.cpp
+add_library(person_tracking STATIC libs/tracking/Detector.cpp libs/tracking/Framing.cpp libs/tracking/Following.cpp libs/tracking/CameraTracking.cpp
   libs/tracking/Crowd.cpp libs/tracking/Recognizer.cpp libs/tracking/SubjectMemory.cpp)
 target_include_directories(person_tracking PUBLIC libs/tracking PRIVATE "${ort}/build/native/include")
 target_link_libraries(person_tracking PUBLIC Qt6::Gui video_quality PRIVATE "${ort_native}/onnxruntime.lib")
