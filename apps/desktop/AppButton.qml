@@ -53,7 +53,7 @@ Item {
             elide: Text.ElideRight
         }
         background: Rectangle {
-            radius: 7
+            radius: 6
             color: !button.enabled ? (control.disabledHovered ? control.colors.surface : control.colors.field)
                  : button.down ? control.actionColors.pressed
                  : button.hovered ? control.actionColors.hover : control.actionColors.fill

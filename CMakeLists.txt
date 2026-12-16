@@ -55,7 +55,8 @@ set_source_files_properties(apps/desktop/app.rc PROPERTIES
   OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/apps/desktop/assets/app-icon.ico")
 set_target_properties(cam_tracker PROPERTIES AUTOMOC ON)
 qt_add_resources(cam_tracker "ui" PREFIX "/" BASE apps/desktop FILES
-  apps/desktop/Main.qml apps/desktop/AppButton.qml apps/desktop/SubjectBox.qml apps/desktop/StageZoneEditor.qml apps/desktop/Palettes.js apps/desktop/assets/app-icon.png apps/desktop/assets/Geist-Regular.ttf
+  apps/desktop/Main.qml apps/desktop/AppButton.qml apps/desktop/SegmentedControl.qml apps/desktop/ShotBar.qml
+  apps/desktop/PanelSection.qml apps/desktop/MoreMenu.qml apps/desktop/SubjectBox.qml apps/desktop/StageZoneEditor.qml apps/desktop/Palettes.js apps/desktop/assets/app-icon.png apps/desktop/assets/Geist-Regular.ttf
   apps/desktop/assets/Geist-Medium.ttf apps/desktop/assets/Geist-SemiBold.ttf
   apps/desktop/assets/donate/maya.jpg apps/desktop/assets/donate/gcash.jpg apps/desktop/assets/donate/maribank.jpg)
 target_compile_definitions(cam_tracker PRIVATE CST_VERSION="${PROJECT_VERSION}")
@@ -97,9 +98,10 @@ if(BUILD_TESTING)
   gtest_discover_tests(framing_tests)
   add_test(NAME desktop_qml COMMAND cam_tracker --smoke-test)
   add_test(NAME desktop_output COMMAND cam_tracker --test-output)
+  add_test(NAME desktop_layout COMMAND cam_tracker --smoke-test --check-layout)
   add_test(NAME directshow_restart COMMAND virtual_cam_probe --self-test)
   set_tests_properties(directshow_restart PROPERTIES TIMEOUT 30)
   add_test(NAME camera_refresh_continuity COMMAND camera_recovery_probe --check-refresh)
   set_tests_properties(camera_refresh_continuity PROPERTIES TIMEOUT 15)
-  set_tests_properties(desktop_qml desktop_output PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 15)
+  set_tests_properties(desktop_qml desktop_output desktop_layout PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 15)
 endif()
