@@ -9,22 +9,24 @@ Cam Subject Tracker is free to use. Its source code is available under the [MIT 
 ## Try the camera
 
 1. Install the Windows x64 MSI from [GitHub Releases](https://github.com/mel0620/cam-subject-tracker/releases) or [build it locally](#build-and-package). Start **Cam Subject Tracker** from the Start menu.
-2. Select your capture card or webcam in **Select an input camera**. Leave **Automatic format** selected initially. The output monitor shows the live image. To check the output with color bars, stop the camera and select **Start test pattern**.
+2. Select **Choose camera** and pick your capture card or webcam in **Input**. Leave **Automatic format** selected initially. The output monitor shows the live image. To check the output with color bars, stop the camera and select **Start test pattern** in the preview or the **⋯** menu.
 3. In your streaming app, add **Cam Subject Tracker Camera** as a video input. Use the default format or select **1920 × 1080 at 30 fps**.
 4. With **Auto reconnect** enabled, unplug and reattach the selected camera. The same virtual camera source should show standby, then return to live video. Use **Reconnect** to force a fresh session. **Stop** cancels retries.
 
 The badge shows **Output connected** when an app is pulling live video, **Output on standby** when an app is pulling standby frames, and **Output disconnected** when no app is pulling frames.
+
+The preview border repeats this state. It uses the theme's accent color while an app is pulling live video and the warning color while an app is pulling standby frames.
 
 - **OBS Studio** — Open **Sources → + → Video Capture Device** and select **Cam Subject Tracker Camera**.
 - **vMix** — Open **Add Input → Camera** and look for **Cam Subject Tracker Camera** in the device list. [vMix camera input guide](https://www.vmix.com/help29/Capture.html)
 
 ### App updates
 
-The app checks for published GitHub releases at startup and periodically while open. You can also open **Updates…** at the bottom of the window. Choose **Download update**, close the apps using the virtual camera, then choose **Install update** to start Windows Installer. If the updater in 0.5.5 or 0.5.6 reports that Windows cannot open the MSI, close the tracker and any streaming apps and install the newer MSI manually once.
+The app checks for published GitHub releases at startup and periodically while open. You can also choose **Check for updates…** in the **⋯** menu. Choose **Download update**, close the apps using the virtual camera, then choose **Install update** to start Windows Installer. If the updater in 0.5.5 or 0.5.6 reports that Windows cannot open the MSI, close the tracker and any streaming apps and install the newer MSI manually once.
 
 ### Camera audio
 
-Add your physical camera microphone or HDMI capture-card audio as a separate input in your streaming app. **Camera audio** shows the Windows input name when it can match it to your camera. Confirm that the input's audio meter moves.
+Add your physical camera microphone or HDMI capture-card audio as a separate input in your streaming app. **Streaming setup → Camera audio** shows the Windows input name when it can match it to your camera. Confirm that the input's audio meter moves.
 
 ### Subject tracking
 
@@ -38,16 +40,16 @@ Turning off **Auto track** eases the current framing back to a full wide shot.
 
 Open **Input → Video quality…** to adjust brightness, contrast, saturation, warmth, noise reduction, and sharpness. The changes apply to the preview and the virtual camera output. Turn off **Apply adjustments** to bypass the controls or use **Reset** to return them to neutral. Adjustments are saved with the current setup and any service profile you save.
 
-Use the theme menu at the top of the app to choose **Slate Dark**, **Midnight**, **Light**, or **Warm Light**. Your choice is saved between sessions.
+Open **⋯ → Theme** to choose **Slate Dark**, **Midnight**, **Light**, or **Warm Light**. Your choice is saved between sessions.
 
 ### Live production controls
 
 - **Stage zone** opens the full input locally. Use **Edit zone** and drag around the area you want to track. **Clear** restores full-frame detection.
-- **Hold shot** freezes the crop while the camera continues delivering live video. Choose **Resume tracking** to return control to the tracker.
-- **Wide Stage**, **Pulpit**, and **Center Stage** recall saved crops. **Save preset…** replaces a slot with the current shot. In the app, use **Ctrl+1**, **Ctrl+2**, or **Ctrl+3** for presets, **Ctrl+H** to hold, and **Ctrl+R** to resume. Turn on **Global shot shortcuts** for the corresponding **Ctrl+Alt** shortcuts while another app has focus.
-- **Service profile** restores a saved camera, format, tracking options, stage zone, shot presets, and video quality adjustments. **Save profile…** creates a new profile or updates one with the same name.
+- **Hold shot** freezes the crop while the camera continues delivering live video. Choose **Resume tracking** or **Auto** to return control to the tracker.
+- **Wide Stage**, **Pulpit**, and **Center Stage** recall saved crops. The shot bar highlights the one in use. **Save preset…** replaces a slot with the current shot. In the app, use **Ctrl+1**, **Ctrl+2**, or **Ctrl+3** for presets, **Ctrl+H** to hold, and **Ctrl+R** to resume. Turn on **Profiles & shortcuts → Global shot shortcuts** for the corresponding **Ctrl+Alt** shortcuts while another app has focus.
+- **Profiles & shortcuts → Service profile** restores a saved camera, format, tracking options, stage zone, shot presets, and video quality adjustments. **Save profile…** creates a new profile or updates one with the same name.
 - After the same camera reconnects, the app resumes a manual subject lock only after a confident match. The reference lasts for the current app session. **Stop**, **Unlock subject**, and switching cameras clear it.
-- **Check audio sync…** compares the visible clap time with the audio peak in a recording. The app can find the peak in a Windows-readable MP4 or MOV. For other formats, enter both timestamps manually. Apply the calculated offset in your streaming app.
+- **Streaming setup → Check audio sync…** compares the visible clap time with the audio peak in a recording. The app can find the peak in a Windows-readable MP4 or MOV. For other formats, enter both timestamps manually. Apply the calculated offset in your streaming app.
 
 The virtual camera has been tested on Windows 11 x64 with OBS Studio and a generic DirectShow capture graph. vMix, Windows 10, the Sony HDMI capture setup, and hardware-specific HDMI signal-loss behavior remain unverified. See the [validation results](docs/validation-status.md).
 

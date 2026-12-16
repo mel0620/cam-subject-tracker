@@ -5,7 +5,7 @@ Record the Windows build, OBS version, MSI version, hardware and test duration f
 ## Installer and desktop
 
 1. Install the x64 MSI. Approve the Windows Installer elevation request. Open **Cam Subject Tracker** from Start.
-2. Confirm the monitor shows **Standby** and the camera reads **Registered**. Select **Start test pattern**. Check that the marker travels across the bottom of the color bars.
+2. Confirm the monitor shows **Standby** and the badge reads **Output disconnected**. Select **Start test pattern**. Check that the marker travels across the bottom of the color bars.
 3. In x64 OBS add **Sources → Video Capture Device → Create new**. Select **Cam Subject Tracker Camera** with **Device Default**. Verify the marker moves and its orientation matches the app. The camera has one mode, RGB32, 1920 × 1080 at 30 fps. The output is video-only.
 4. Record a short clip. Stop the pattern, wait for the dark standby frame with three marks, then restart the pattern. Keep the same OBS source throughout. Close and reopen the desktop application and repeat. Play back the recording to check both transitions.
 5. Leave the pattern running for 30 minutes, then restart OBS. Record any missing samples, stalls or OBS source reconfiguration. Repeat on both Windows 10 and Windows 11.
